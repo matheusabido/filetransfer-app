@@ -4,4 +4,13 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+iced = { version = "0.14.0", features = ["tokio"], optional = true }
 tokio = { version = "1.54.1", features = ["full"] }
+
+[[bin]]
+name = "client"
+path = "src/bin/client.rs"
+required-features = ["gui"]
+
+[features]
+gui = ["dep:iced"]
