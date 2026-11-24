@@ -1,7 +1,7 @@
 use iced::{
     Alignment, Background, Element, Font, Length, Padding, Theme,
     font::Weight,
-    widget::{column, container, row, svg, text},
+    widget::{button, column, container, row, svg, text},
 };
 
 use super::text_ellipsed::{Ellipsis, text_ellipsed};
@@ -24,21 +24,22 @@ const FOLDER_ICON: &[u8] = include_bytes!(concat!(
 const FILE_ICON: &[u8] =
     include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/assets/file.svg"));
 
-pub fn file_item<'a, Message: 'a>(
+pub fn file_item<'a, Message: Clone + 'a>(
     file_name: &'a str,
     path: &'a str,
     is_dir: bool,
+    on_press: Message,
 ) -> Element<'a, Message> {
     let bytes = if is_dir { FOLDER_ICON } else { FILE_ICON };
     let icon = svg(svg::Handle::from_memory(bytes)).width(20).height(20);
 
-    row![
+    let content = row![
         container(
             icon.style(|theme: &Theme, _| svg::Style {
                 color: Some(theme.palette().text)
             })
-            .width(32)
-            .height(32)
+            .width(28)
+            .height(28)
         )
         .style(|theme: &Theme| container::Style {
             background: Some(Background::Color(theme.palette().primary)),
@@ -47,7 +48,7 @@ pub fn file_item<'a, Message: 'a>(
         })
         .padding(Padding::new(4.0)),
         column![
-            text_ellipsed(file_name),
+            text_ellipsed(file_name).size(14),
             text_ellipsed(path)
                 .size(12)
                 .ellipsis(Ellipsis::Start)
@@ -56,6 +57,27 @@ pub fn file_item<'a, Message: 'a>(
                 })
         ]
     ]
-    .spacing(8)
-    .into()
+    .align_y(Alignment::Center)
+    .spacing(8);
+
+    button(content)
+        .on_press(on_press)
+        .width(Length::Fill)
+        .padding(8)
+        .style(|theme: &Theme, status| {
+            let palette = theme.extended_palette();
+            let background = match status {
+                button::Status::Hovered => Some(palette.background.weak.color.into()),
+                button::Status::Pressed => Some(palette.background.strong.color.into()),
+                _ => None,
+            };
+
+            button::Style {
+                background,
+                text_color: palette.background.base.text,
+                border: iced::Border::default().rounded(8),
+                ..button::Style::default()
+            }
+        })
+        .into()
 }

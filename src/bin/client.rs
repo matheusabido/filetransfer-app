@@ -1,33 +1,22 @@
 use filetransfer_app::client::components::{file_item, peer_title};
 use iced::{
-    Element, Padding,
+    Element, Padding, Size,
     widget::{column, responsive, row, text},
+    window,
 };
 
-#[derive(Default, Clone, Debug)]
-struct TodoItem {
-    name: String,
-    description: String,
-}
-
 #[derive(Default)]
-struct State {
-    items: Vec<TodoItem>,
-}
+struct State {}
 
 #[derive(Debug, Clone)]
 enum Msg {
-    Adicionar(TodoItem),
-    Remover(usize),
+    Abrir(String),
 }
 
 fn update(state: &mut State, msg: Msg) {
     match msg {
-        Msg::Adicionar(item) => state.items.push(item),
-        Msg::Remover(index) => {
-            if index < state.items.len() {
-                state.items.remove(index);
-            }
+        Msg::Abrir(_path) => {
+            println!("{_path}");
         }
     }
 }
@@ -40,15 +29,26 @@ fn view(state: &State) -> Element<'_, Msg> {
         row![
             column![
                 peer_title("Seu computador"),
-                file_item("teste", "batata/teste", false)
+                file_item(
+                    "teste",
+                    "batata/teste1",
+                    false,
+                    Msg::Abrir("batata/teste1".into())
+                )
             ]
             .width(peer_width),
             column![
                 peer_title("Servidor"),
-                file_item("teste", "batata/teste", true)
+                file_item(
+                    "teste",
+                    "batata/teste",
+                    true,
+                    Msg::Abrir("batata/teste".into())
+                )
             ]
             .width(peer_width),
         ]
+        .spacing(8)
         .padding(Padding::new(padding))
         .into()
     })
@@ -56,5 +56,11 @@ fn view(state: &State) -> Element<'_, Msg> {
 }
 
 fn main() -> iced::Result {
-    iced::run(update, view)
+    iced::application(State::default, update, view)
+        .window(window::Settings {
+            size: Size::new(1000.0, 700.0), // tamanho inicial
+            min_size: Some(Size::new(600.0, 400.0)),
+            ..window::Settings::default()
+        })
+        .run()
 }
