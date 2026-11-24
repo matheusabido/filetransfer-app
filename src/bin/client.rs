@@ -1,6 +1,7 @@
+use filetransfer_app::client::components::{file_item, peer_title};
 use iced::{
-    Alignment, Element, Length, Padding,
-    widget::{button, center_x, column, responsive, row, text, text_input},
+    Element, Padding,
+    widget::{column, responsive, row, text},
 };
 
 #[derive(Default, Clone, Debug)]
@@ -33,20 +34,22 @@ fn update(state: &mut State, msg: Msg) {
 
 fn view(state: &State) -> Element<'_, Msg> {
     responsive(|viewport| {
-        let width = (viewport.width * 0.9).min(600.0);
+        let padding = 16.0;
+        let peer_width = viewport.width / 2.0 - padding * 2.0;
 
-        center_x(
+        row![
             column![
-                center_x(text("Adicione um TODO!")).padding(Padding::ZERO.bottom(4)),
-                text("Nome"),
-                text_input("", ""),
-                text("Descrição"),
-                text_input("", ""),
+                peer_title("Seu computador"),
+                file_item("teste", "batata/teste", false)
             ]
-            .spacing(4.0)
-            .width(Length::Fixed(width)),
-        )
-        .padding(Padding::new(16.0))
+            .width(peer_width),
+            column![
+                peer_title("Servidor"),
+                file_item("teste", "batata/teste", true)
+            ]
+            .width(peer_width),
+        ]
+        .padding(Padding::new(padding))
         .into()
     })
     .into()
