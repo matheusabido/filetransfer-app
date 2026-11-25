@@ -1,8 +1,11 @@
 use std::env;
 
-use filetransfer_app::client::{
-    components::{file_item, peer_title},
-    fs::{self, File},
+use filetransfer_app::{
+    Browseable, File,
+    client::{
+        browser,
+        components::{file_item, peer_title},
+    },
 };
 use iced::{
     Element, Length, Padding, Size,
@@ -26,7 +29,7 @@ fn update(state: &mut State, msg: Msg) {
         Msg::Abrir(file) => {
             if file.is_dir {
                 let path = std::fs::canonicalize(file.path.as_path());
-                match fs::get_files_from(
+                match browser::ClientBrowser::get_files_from(
                     path.unwrap_or_else(|_| file.path.clone())
                         .to_string_lossy()
                         .as_ref(),
@@ -91,7 +94,8 @@ fn main() -> iced::Result {
 
 fn get_initial_state() -> State {
     let pwd = env::current_dir().unwrap();
-    let files = fs::get_files_from(pwd.as_path().to_string_lossy().as_ref()).unwrap();
+    let files =
+        browser::ClientBrowser::get_files_from(pwd.as_path().to_string_lossy().as_ref()).unwrap();
 
     State {
         client_files: files,
