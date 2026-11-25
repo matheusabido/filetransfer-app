@@ -17,13 +17,28 @@ struct State {
 
 #[derive(Debug, Clone)]
 enum Msg {
-    Abrir(String),
+    Abrir(File),
+    Wee,
 }
 
 fn update(state: &mut State, msg: Msg) {
     match msg {
-        Msg::Abrir(_path) => {
-            println!("{_path}");
+        Msg::Abrir(file) => {
+            if file.is_dir {
+                match fs::get_files_from(file.path.to_string_lossy().as_ref()) {
+                    Ok(files) => {
+                        state.client_files = files;
+                    }
+                    Err(_) => {
+                        println!("Could not open {}", file.path.display());
+                    }
+                }
+            } else {
+                println!("File: {}", file.path.display());
+            }
+        }
+        Msg::Wee => {
+            println!("Wee!");
         }
     }
 }
@@ -39,13 +54,13 @@ fn view(state: &State) -> Element<'_, Msg> {
                     file_item(
                         &file.path.to_string_lossy(),
                         file.is_dir,
-                        Msg::Abrir(file.path.to_string_lossy().to_string()),
+                        Msg::Abrir(file.clone()),
                     )
                 }))
                 .width(peer_width),
             column![
                 peer_title("Servidor"),
-                file_item("batata/teste1", false, Msg::Abrir("batata/teste1".into()))
+                file_item("batata/teste1", false, Msg::Wee)
             ]
             .width(peer_width),
         ]
