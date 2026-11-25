@@ -5,8 +5,8 @@ use filetransfer_app::client::{
     fs::{self, File},
 };
 use iced::{
-    Element, Padding, Size,
-    widget::{column, responsive, row},
+    Element, Length, Padding, Size,
+    widget::{column, responsive, row, scrollable},
     window,
 };
 
@@ -54,15 +54,18 @@ fn view(state: &State) -> Element<'_, Msg> {
         let peer_width = viewport.width / 2.0 - padding * 2.0;
 
         row![
-            column![peer_title("Seu computador"),]
-                .extend(state.client_files.iter().map(|file| {
+            column![
+                peer_title("Seu computador"),
+                scrollable(column(state.client_files.iter().map(|file| {
                     file_item(
                         &file.path.to_string_lossy(),
                         file.is_dir,
                         Msg::Abrir(file.clone()),
                     )
-                }))
-                .width(peer_width),
+                })))
+                .height(Length::Fill),
+            ]
+            .width(peer_width),
             column![
                 peer_title("Servidor"),
                 file_item("batata/teste1", false, Msg::Wee)
