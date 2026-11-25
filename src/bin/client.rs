@@ -1,12 +1,19 @@
-use filetransfer_app::client::components::{file_item, peer_title};
+use std::env;
+
+use filetransfer_app::client::{
+    components::{file_item, peer_title},
+    fs::{self, File},
+};
 use iced::{
     Element, Padding, Size,
-    widget::{column, responsive, row, text},
+    widget::{column, responsive, row},
     window,
 };
 
 #[derive(Default)]
-struct State {}
+struct State {
+    client_files: Vec<File>,
+}
 
 #[derive(Debug, Clone)]
 enum Msg {
@@ -27,24 +34,18 @@ fn view(state: &State) -> Element<'_, Msg> {
         let peer_width = viewport.width / 2.0 - padding * 2.0;
 
         row![
-            column![
-                peer_title("Seu computador"),
-                file_item(
-                    "teste",
-                    "batata/teste1",
-                    false,
-                    Msg::Abrir("batata/teste1".into())
-                )
-            ]
-            .width(peer_width),
+            column![peer_title("Seu computador"),]
+                .extend(state.client_files.iter().map(|file| {
+                    file_item(
+                        &file.path.to_string_lossy(),
+                        file.is_dir,
+                        Msg::Abrir(file.path.to_string_lossy().to_string()),
+                    )
+                }))
+                .width(peer_width),
             column![
                 peer_title("Servidor"),
-                file_item(
-                    "teste",
-                    "batata/teste",
-                    true,
-                    Msg::Abrir("batata/teste".into())
-                )
+                file_item("batata/teste1", false, Msg::Abrir("batata/teste1".into()))
             ]
             .width(peer_width),
         ]
@@ -56,11 +57,20 @@ fn view(state: &State) -> Element<'_, Msg> {
 }
 
 fn main() -> iced::Result {
-    iced::application(State::default, update, view)
+    iced::application(get_initial_state, update, view)
         .window(window::Settings {
             size: Size::new(1000.0, 700.0), // tamanho inicial
             min_size: Some(Size::new(600.0, 400.0)),
             ..window::Settings::default()
         })
         .run()
+}
+
+fn get_initial_state() -> State {
+    let pwd = env::current_dir().unwrap();
+    let files = fs::get_files_from(pwd.as_path().to_string_lossy().as_ref()).unwrap();
+
+    State {
+        client_files: files,
+    }
 }

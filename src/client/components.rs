@@ -25,13 +25,13 @@ const FILE_ICON: &[u8] =
     include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/assets/file.svg"));
 
 pub fn file_item<'a, Message: Clone + 'a>(
-    file_name: &'a str,
-    path: &'a str,
+    path: &str,
     is_dir: bool,
     on_press: Message,
 ) -> Element<'a, Message> {
     let bytes = if is_dir { FOLDER_ICON } else { FILE_ICON };
     let icon = svg(svg::Handle::from_memory(bytes)).width(20).height(20);
+    let file_name = path.split('/').last().unwrap_or(path);
 
     let content = row![
         container(
