@@ -25,7 +25,12 @@ fn update(state: &mut State, msg: Msg) {
     match msg {
         Msg::Abrir(file) => {
             if file.is_dir {
-                match fs::get_files_from(file.path.to_string_lossy().as_ref()) {
+                let path = std::fs::canonicalize(file.path.as_path());
+                match fs::get_files_from(
+                    path.unwrap_or_else(|_| file.path.clone())
+                        .to_string_lossy()
+                        .as_ref(),
+                ) {
                     Ok(files) => {
                         state.client_files = files;
                     }
