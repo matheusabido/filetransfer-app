@@ -20,13 +20,13 @@ struct State {
 
 #[derive(Debug, Clone)]
 enum Msg {
-    Abrir(File),
-    Wee,
+    ClientOpen(File),
+    ServerOpen(File),
 }
 
 fn update(state: &mut State, msg: Msg) {
     match msg {
-        Msg::Abrir(file) => {
+        Msg::ClientOpen(file) => {
             if file.is_dir {
                 let path = std::fs::canonicalize(file.path.as_path());
                 match browser::ClientBrowser::get_files_from(
@@ -45,8 +45,8 @@ fn update(state: &mut State, msg: Msg) {
                 println!("File: {}", file.path.display());
             }
         }
-        Msg::Wee => {
-            println!("Wee!");
+        Msg::ServerOpen(file) => {
+            println!("{}", file.path.display());
         }
     }
 }
@@ -63,7 +63,7 @@ fn view(state: &State) -> Element<'_, Msg> {
                     file_item(
                         &file.path.to_string_lossy(),
                         file.is_dir,
-                        Msg::Abrir(file.clone()),
+                        Msg::ClientOpen(file.clone()),
                     )
                 })))
                 .height(Length::Fill),
@@ -71,7 +71,14 @@ fn view(state: &State) -> Element<'_, Msg> {
             .width(peer_width),
             column![
                 peer_title("Servidor"),
-                file_item("batata/teste1", false, Msg::Wee)
+                file_item(
+                    "batata/teste1",
+                    false,
+                    Msg::ServerOpen(File {
+                        path: std::path::PathBuf::from("batata/teste1"),
+                        is_dir: false,
+                    })
+                )
             ]
             .width(peer_width),
         ]
