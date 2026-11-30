@@ -28,24 +28,21 @@ enum Msg {
     ClientOpen(File),
     ServerOpen(File),
     CloseModal,
-    Wee,
 }
 
 fn update(state: &mut State, msg: Msg) {
     match msg {
         Msg::ClientOpen(file) => {
             if file.is_dir {
-                let path = std::fs::canonicalize(file.path.as_path());
-                match browser::ClientBrowser::get_files_from(
-                    path.unwrap_or_else(|_| file.path.clone())
-                        .to_string_lossy()
-                        .as_ref(),
-                ) {
+                let canonicalized = std::fs::canonicalize(file.path.clone())
+                    .map(|p| p.as_path().to_string_lossy().into())
+                    .unwrap_or_else(|_| file.path.clone());
+                match browser::ClientBrowser::get_files_from(&canonicalized) {
                     Ok(files) => {
                         state.client_files = files;
                     }
                     Err(_) => {
-                        println!("Could not open {}", file.path.display());
+                        println!("Could not open {}", file.path);
                     }
                 }
             } else {
@@ -53,13 +50,10 @@ fn update(state: &mut State, msg: Msg) {
             }
         }
         Msg::ServerOpen(file) => {
-            println!("{}", file.path.display());
+            println!("{}", file.path);
         }
         Msg::CloseModal => {
             state.file_to_send = None;
-        }
-        Msg::Wee => {
-            println!("Wee");
         }
     }
 }
@@ -73,11 +67,7 @@ fn view(state: &State) -> Element<'_, Msg> {
             column![
                 peer_title("Seu computador"),
                 scrollable(column(state.client_files.iter().map(|file| {
-                    file_item(
-                        &file.path.to_string_lossy(),
-                        file.is_dir,
-                        Msg::ClientOpen(file.clone()),
-                    )
+                    file_item(&file.path, file.is_dir, Msg::ClientOpen(file.clone()))
                 })))
                 .height(Length::Fill),
             ]
@@ -88,7 +78,7 @@ fn view(state: &State) -> Element<'_, Msg> {
                     "batata/teste1",
                     false,
                     Msg::ServerOpen(File {
-                        path: std::path::PathBuf::from("batata/teste1"),
+                        path: "batata/teste1".to_string(),
                         is_dir: false,
                     })
                 )
@@ -109,9 +99,7 @@ fn view(state: &State) -> Element<'_, Msg> {
                     column![
                         column![
                             text_ellipsed("Deseja enviar este arquivo ao servidor?"),
-                            text(file.path.display().to_string())
-                                .size(12)
-                                .font(Font::MONOSPACE),
+                            text(file.path.clone()).size(12).font(Font::MONOSPACE),
                         ],
                         row![
                             space::horizontal(),

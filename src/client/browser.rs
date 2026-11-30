@@ -10,7 +10,7 @@ impl Browseable for ClientBrowser {
             .filter_map(Result::ok)
             .map(|f| File {
                 is_dir: f.file_type().is_ok_and(|f| f.is_dir()),
-                path: f.path(),
+                path: f.path().to_string_lossy().into(),
             })
             .collect();
 
@@ -21,7 +21,7 @@ impl Browseable for ClientBrowser {
             result.insert(
                 0,
                 File {
-                    path: dir.join(".."),
+                    path: dir.join("..").to_string_lossy().into(),
                     is_dir: true,
                 },
             );

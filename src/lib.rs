@@ -1,8 +1,10 @@
-use std::{cmp::Ordering, path::PathBuf};
+use std::cmp::Ordering;
 
-#[derive(Debug, Clone)]
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct File {
-    pub path: PathBuf,
+    pub path: String,
     pub is_dir: bool,
 }
 
@@ -17,6 +19,8 @@ pub fn sort_files_by_name(a: &File, b: &File) -> Ordering {
         a.path.cmp(&b.path)
     }
 }
+
+pub mod protocol;
 
 #[cfg(feature = "gui")]
 pub mod client;
