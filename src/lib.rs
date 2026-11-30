@@ -9,7 +9,7 @@ pub struct File {
 }
 
 pub trait Browseable {
-    fn get_files_from(path: &str) -> Result<Vec<File>, Box<dyn std::error::Error>>;
+    fn get_files_from(&self, path: &str) -> Result<Vec<File>, Box<dyn std::error::Error>>;
 }
 
 pub fn sort_files_by_name(a: &File, b: &File) -> Ordering {
@@ -24,3 +24,6 @@ pub mod protocol;
 
 #[cfg(feature = "gui")]
 pub mod client;
+
+#[cfg(feature = "server")]
+pub mod server;

@@ -1,3 +1,4 @@
+use filetransfer_app::{Browseable, server::browser::ServerBrowser};
 use tokio::{
     fs::File,
     net::{TcpListener, TcpStream},
@@ -8,15 +9,25 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     let listener = TcpListener::bind("0.0.0.0:7878").await?;
     println!("listening on port 7878");
 
-    loop {
-        let (socket, addr) = listener.accept().await?;
+    let server = ServerBrowser::default();
+    server.init();
 
-        tokio::spawn(async move {
-            if let Err(e) = handle(socket).await {
-                eprintln!("Error handling {addr}: {e}")
-            }
-        });
-    }
+    server
+        .get_files_from("/")?
+        .iter()
+        .for_each(|f| println!("{:?}", f));
+
+    Ok(())
+
+    // loop {
+    //     let (socket, addr) = listener.accept().await?;
+
+    //     tokio::spawn(async move {
+    //         if let Err(e) = handle(socket).await {
+    //             eprintln!("Error handling {addr}: {e}")
+    //         }
+    //     });
+    // }
 }
 
 async fn handle(mut socket: TcpStream) -> std::result::Result<(), Box<dyn std::error::Error>> {

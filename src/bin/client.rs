@@ -37,7 +37,8 @@ fn update(state: &mut State, msg: Msg) {
                 let canonicalized = std::fs::canonicalize(file.path.clone())
                     .map(|p| p.as_path().to_string_lossy().into())
                     .unwrap_or_else(|_| file.path.clone());
-                match browser::ClientBrowser::get_files_from(&canonicalized) {
+
+                match browser::ClientBrowser::default().get_files_from(&canonicalized) {
                     Ok(files) => {
                         state.client_files = files;
                     }
@@ -172,8 +173,9 @@ fn main() -> iced::Result {
 
 fn get_initial_state() -> State {
     let pwd = env::current_dir().unwrap();
-    let files =
-        browser::ClientBrowser::get_files_from(pwd.as_path().to_string_lossy().as_ref()).unwrap();
+    let files = browser::ClientBrowser::default()
+        .get_files_from(pwd.as_path().to_string_lossy().as_ref())
+        .unwrap();
 
     State {
         client_files: files,

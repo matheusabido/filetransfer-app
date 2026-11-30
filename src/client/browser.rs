@@ -5,7 +5,7 @@ use crate::{Browseable, File, sort_files_by_name};
 pub struct ClientBrowser {}
 
 impl Browseable for ClientBrowser {
-    fn get_files_from(path: &str) -> Result<Vec<File>, Box<dyn std::error::Error>> {
+    fn get_files_from(&self, path: &str) -> Result<Vec<File>, Box<dyn std::error::Error>> {
         let mut result: Vec<File> = fs::read_dir(path)?
             .filter_map(Result::ok)
             .map(|f| File {
@@ -28,5 +28,11 @@ impl Browseable for ClientBrowser {
         }
 
         Ok(result)
+    }
+}
+
+impl Default for ClientBrowser {
+    fn default() -> Self {
+        ClientBrowser {}
     }
 }
