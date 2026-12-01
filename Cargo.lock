@@ -1048,6 +1048,7 @@ dependencies = [
  "aes-gcm",
  "ed25519-dalek",
  "getrandom 0.4.3",
+ "hex",
  "hkdf",
  "iced",
  "iced_test",

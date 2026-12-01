@@ -1,10 +1,14 @@
 use std::{fs, path::Path};
 
-use crate::{Browseable, File, sort_files_by_name};
+use sha2::{Digest, Sha256};
+use tokio::{io::{self, AsyncWriteExt}, net::TcpStream};
 
-pub struct ClientBrowser {}
+use crate::{Browseable, File, protocol::{Message, send}, sort_files_by_name};
 
-impl Browseable for ClientBrowser {
+#[derive(Default)]
+pub struct Client {}
+
+impl Browseable for Client {
     fn get_files_from(&self, path: &str) -> Result<Vec<File>, Box<dyn std::error::Error>> {
         let mut result: Vec<File> = fs::read_dir(path)?
             .filter_map(Result::ok)
@@ -31,8 +35,22 @@ impl Browseable for ClientBrowser {
     }
 }
 
-impl Default for ClientBrowser {
-    fn default() -> Self {
-        ClientBrowser {}
+impl Client {
+    pub async fn send_file_to_server(file: &File) -> io::Result<()> {
+        let bytes = tokio::fs::read(file.path.clone()).await?;
+        let hash = hex::encode(Sha256::digest(&bytes));
+        let size = bytes.len() as u64;
+
+        let mut socket = TcpStream::connect("127.0.0.1:7777").await?;
+
+        let message = Message::FileSend {
+            path: file.path.clone(),
+            hash,
+            size,
+        };
+        send(&mut socket, &message).await?;
+        socket.write_all(&bytes).await?;
+        socket.flush().await?;
+        Ok(())
     }
 }

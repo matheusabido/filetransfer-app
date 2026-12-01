@@ -9,18 +9,17 @@ use filetransfer_app::{
     },
 };
 use iced::{
-    Background, Element, Font, Length, Padding, Size, Theme,
-    widget::{
+    Background, Element, Font, Length, Padding, Size, Task, Theme, widget::{
         button, center, column, container, mouse_area, opaque, responsive, row, scrollable, space,
         stack, text,
-    },
-    window,
+    }, window,
 };
 
 #[derive(Default)]
 struct State {
     client_files: Vec<File>,
     file_to_send: Option<File>,
+    sending_file: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -28,9 +27,11 @@ enum Msg {
     ClientOpen(File),
     ServerOpen(File),
     CloseModal,
+    SendFile(File),
+    FileSent(Result<(), String>),
 }
 
-fn update(state: &mut State, msg: Msg) {
+fn update(state: &mut State, msg: Msg) -> Task<Msg> {
     match msg {
         Msg::ClientOpen(file) => {
             if file.is_dir {
@@ -38,7 +39,7 @@ fn update(state: &mut State, msg: Msg) {
                     .map(|p| p.as_path().to_string_lossy().into())
                     .unwrap_or_else(|_| file.path.clone());
 
-                match browser::ClientBrowser::default().get_files_from(&canonicalized) {
+                match browser::Client::default().get_files_from(&canonicalized) {
                     Ok(files) => {
                         state.client_files = files;
                     }
@@ -54,9 +55,28 @@ fn update(state: &mut State, msg: Msg) {
             println!("{}", file.path);
         }
         Msg::CloseModal => {
+            if !state.sending_file {
+                state.file_to_send = None;
+            }
+        },
+        Msg::SendFile(file) => {
+            state.sending_file = true;
+            return Task::perform(async move {
+                browser::Client::send_file_to_server(&file).await.map_err(|e| e.to_string())
+            }, Msg::FileSent);
+        },
+        Msg::FileSent(result) => {
+            state.sending_file = false;
             state.file_to_send = None;
+
+            match result {
+                Ok(()) => println!("Arquivo enviado!"),
+                Err(e) => println!("Erro ao enviar: {e}"),
+            }
         }
     }
+
+    Task::none()
 }
 
 fn view(state: &State) -> Element<'_, Msg> {
@@ -104,40 +124,37 @@ fn view(state: &State) -> Element<'_, Msg> {
                         ],
                         row![
                             space::horizontal(),
-                            button("Cancelar")
+                            button(text("Cancelar").font(Font::MONOSPACE).size(14))
                                 .style(|theme: &Theme, status: button::Status| button::Style {
-                                    background: Some(match status {
-                                        button::Status::Pressed => Background::Color(
-                                            theme.extended_palette().secondary.strong.color,
-                                        ),
-                                        button::Status::Hovered => Background::Color(
-                                            theme.extended_palette().secondary.weak.color,
-                                        ),
-                                        _ => Background::Color(
-                                            theme.extended_palette().secondary.base.color,
-                                        ),
-                                    }),
+                                    background: Some(Background::Color(match status {
+                                        _ if state.sending_file => theme.extended_palette().secondary.weak.color,
+                                        button::Status::Pressed => theme.extended_palette().secondary.strong.color,
+                                        button::Status::Hovered => theme.extended_palette().secondary.weak.color,
+                                        _ => theme.extended_palette().secondary.base.color,
+                                    })),
                                     border: iced::Border::default().rounded(8),
                                     text_color: theme.palette().text,
                                     ..button::Style::default()
                                 })
                                 .on_press(Msg::CloseModal),
-                            button("Enviar")
+                            button(text("Enviar").font(Font::MONOSPACE).size(14))
                                 .style(|theme: &Theme, status: button::Status| button::Style {
-                                    background: Some(match status {
-                                        button::Status::Pressed => Background::Color(
-                                            theme.extended_palette().primary.strong.color,
-                                        ),
-                                        button::Status::Hovered => Background::Color(
-                                            theme.extended_palette().primary.weak.color,
-                                        ),
-                                        _ => Background::Color(theme.palette().primary),
-                                    }),
+                                    background: Some(Background::Color(match status {
+                                        _ if state.sending_file => theme.extended_palette().primary.weak.color,
+                                        button::Status::Pressed => theme.extended_palette().primary.strong.color,
+                                        button::Status::Hovered => theme.extended_palette().primary.weak.color,
+                                        _ => theme.palette().primary,
+                                    })),
                                     text_color: theme.palette().text,
                                     border: iced::Border::default().rounded(8),
                                     ..button::Style::default()
                                 })
-                                .on_press(Msg::CloseModal),
+                                .on_press_with(|| {
+                                    if state.file_to_send.is_none() {
+                                        return Msg::CloseModal;
+                                    }
+                                    Msg::SendFile(state.file_to_send.clone().unwrap())
+                                })
                         ]
                         .spacing(8)
                     ]
@@ -173,12 +190,13 @@ fn main() -> iced::Result {
 
 fn get_initial_state() -> State {
     let pwd = env::current_dir().unwrap();
-    let files = browser::ClientBrowser::default()
+    let files = browser::Client::default()
         .get_files_from(pwd.as_path().to_string_lossy().as_ref())
         .unwrap();
 
     State {
         client_files: files,
         file_to_send: None,
+        sending_file: false,
     }
 }
