@@ -36,7 +36,7 @@ impl Browseable for Client {
 }
 
 impl Client {
-    pub async fn send_file_to_server(file: &File) -> io::Result<()> {
+    pub async fn send_file_to_server(file: &File, destination: Option<String>) -> io::Result<()> {
         let bytes = tokio::fs::read(file.path.clone()).await?;
         let hash = hex::encode(Sha256::digest(&bytes));
         let size = bytes.len() as u64;
@@ -46,6 +46,7 @@ impl Client {
         let message = Message::FileSend {
             path: file.path.clone(),
             hash,
+            server_destination: destination.unwrap_or_default(),
             size,
         };
         send(&mut socket, &message).await?;

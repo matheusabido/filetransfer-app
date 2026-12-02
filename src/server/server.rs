@@ -41,13 +41,9 @@ impl Browseable for Server {
             format!("{}/{}", self.base_path, path)
         };
 
-        println!("Target path: {}", target_path);
-
         let canonicalized = fs::canonicalize(&target_path)
             .map(|buf| buf.as_path().to_string_lossy().to_string())
             .map_err(|_| io::Error::new(io::ErrorKind::PermissionDenied, "Access to the specified path is denied or file does not exist"))?;
-
-        println!("Canonicalized path: {}", canonicalized);
 
         if !canonicalized.starts_with(self.base_path.as_str()) {
             return Err(io::Error::new(

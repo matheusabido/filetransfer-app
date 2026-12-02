@@ -15,6 +15,7 @@ pub enum Message {
     FileSend {
         path: String,
         hash: String,
+        server_destination: String,
         size: u64,
     },
     Ack {},

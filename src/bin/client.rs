@@ -74,8 +74,9 @@ fn update(state: &mut State, msg: Msg) -> Task<Msg> {
         },
         Msg::SendFile(file) => {
             state.sending_file = true;
+            let destination = state.current_server_path.clone();
             return Task::perform(async move {
-                client::Client::send_file_to_server(&file).await.map_err(|e| e.to_string())
+                client::Client::send_file_to_server(&file, Some(destination)).await.map_err(|e| e.to_string())
             }, Msg::FileSent);
         },
         Msg::FileSent(result) => {
