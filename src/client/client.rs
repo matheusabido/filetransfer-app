@@ -56,4 +56,20 @@ impl Client {
         println!("{:?}", message);
         Ok(())
     }
+    
+    pub async fn fetch_files_from_server(path: &str) -> io::Result<Vec<File>> {
+        let mut socket = TcpStream::connect("127.0.0.1:7777").await?;
+        
+        let message_send = Message::ListFiles { path: path.to_string() };
+        send(&mut socket, &message_send).await?;
+        socket.flush().await?;
+
+        match read(&mut socket).await? {
+            Message::Files { items } => {
+                return Ok(items);
+            }
+            Message::Fail { reason } => return Err(io::Error::new(io::ErrorKind::Unsupported, reason)),
+            _ => return Err(io::Error::new(io::ErrorKind::Unsupported, "unsupported response to fetch files request"))
+        }
+    }
 }

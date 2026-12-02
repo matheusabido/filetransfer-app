@@ -41,13 +41,12 @@ where
     writer.flush().await
 }
 
-pub async fn read<R>(reader: &mut R) -> io::Result<Option<Message>>
+pub async fn read<R>(reader: &mut R) -> io::Result<Message>
 where
     R: AsyncRead + Unpin,
 {
     let len = match reader.read_u32().await {
         Ok(len) => len,
-        Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => return Ok(None),
         Err(e) => return Err(e),
     };
 
@@ -62,5 +61,5 @@ where
     reader.read_exact(&mut buf).await?;
 
     let result = serde_json::from_slice(&buf)?;
-    Ok(Some(result))
+    Ok(result)
 }

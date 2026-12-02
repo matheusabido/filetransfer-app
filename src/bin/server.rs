@@ -27,12 +27,8 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
 }
 
 async fn handle(socket: &mut TcpStream) -> io::Result<()> {
-    let result = read(socket).await?;
-    if result.is_none() {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "could not parse message"))
-    }
+    let message = read(socket).await?;
 
-    let message = result.unwrap();
     match message {
         Message::FileSend { hash, path, size } => {
             if size >= MAX_FILE_SIZE {

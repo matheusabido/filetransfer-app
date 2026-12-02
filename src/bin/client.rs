@@ -18,8 +18,10 @@ use iced::{
 #[derive(Default)]
 struct State {
     client_files: Vec<File>,
+    server_files: Option<Vec<File>>,
     file_to_send: Option<File>,
     sending_file: bool,
+    error_message: Option<String>
 }
 
 #[derive(Debug, Clone)]
@@ -29,6 +31,7 @@ enum Msg {
     CloseModal,
     SendFile(File),
     FileSent(Result<(), String>),
+    FilesReceived(Result<Vec<File>, String>),
 }
 
 fn update(state: &mut State, msg: Msg) -> Task<Msg> {
@@ -52,7 +55,9 @@ fn update(state: &mut State, msg: Msg) -> Task<Msg> {
             }
         }
         Msg::ServerOpen(file) => {
-            println!("{}", file.path);
+            return Task::perform(async move {
+                client::Client::fetch_files_from_server(&file.path).await.map_err(|e| e.to_string())
+            }, Msg::FilesReceived);
         }
         Msg::CloseModal => {
             if !state.sending_file {
@@ -74,6 +79,16 @@ fn update(state: &mut State, msg: Msg) -> Task<Msg> {
                 Err(e) => println!("Erro ao enviar: {e}"),
             }
         }
+        Msg::FilesReceived(result) => {
+            match result {
+                Ok(files) => {
+                    state.server_files = Some(files);
+                }
+                Err(e) => {
+                    state.error_message = Some(e)
+                }
+            }
+        }
     }
 
     Task::none()
@@ -84,6 +99,23 @@ fn view(state: &State) -> Element<'_, Msg> {
         let padding = 16.0;
         let peer_width = viewport.width / 2.0 - padding * 2.0;
 
+        let server_section = match state.server_files.clone() {
+            Some(files) => {
+                column![
+                    peer_title("Servidor"),
+                    scrollable(column(files.iter().map(|file| {
+                        file_item(&file.path, file.is_dir, Msg::ServerOpen(file.clone()))
+                    })))
+                ]
+            }
+            None => {
+                column![
+                    peer_title("Servidor"),
+                    text_ellipsed("Nenhum arquivo encontrado").size(12),
+                ].spacing(16)
+            }
+        };
+
         let base = row![
             column![
                 peer_title("Seu computador"),
@@ -93,18 +125,7 @@ fn view(state: &State) -> Element<'_, Msg> {
                 .height(Length::Fill),
             ]
             .width(peer_width),
-            column![
-                peer_title("Servidor"),
-                file_item(
-                    "batata/teste1",
-                    false,
-                    Msg::ServerOpen(File {
-                        path: "batata/teste1".to_string(),
-                        is_dir: false,
-                    })
-                )
-            ]
-            .width(peer_width),
+            server_section.width(peer_width),
         ]
         .spacing(8)
         .padding(Padding::new(padding));
@@ -188,15 +209,21 @@ fn main() -> iced::Result {
         .run()
 }
 
-fn get_initial_state() -> State {
+fn get_initial_state() -> (State, Task<Msg>) {
     let pwd = env::current_dir().unwrap();
     let files = client::Client::default()
         .get_files_from(pwd.as_path().to_string_lossy().as_ref())
         .unwrap();
 
-    State {
+    let state = State {
         client_files: files,
+        server_files: None,
         file_to_send: None,
         sending_file: false,
-    }
+        error_message: None,
+    };
+
+    let task = Task::done(Msg::ServerOpen(File { path: "/".into(), is_dir: true }));
+
+    (state, task)
 }
