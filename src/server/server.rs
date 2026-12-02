@@ -56,7 +56,7 @@ impl Browseable for Server {
             ));
         }
 
-        let mut result: Vec<File> = fs::read_dir(&target_path)?
+        let mut result: Vec<File> = fs::read_dir(&canonicalized)?
             .filter_map(Result::ok)
             .map(|f| {
                 let full = f.path();
@@ -67,34 +67,25 @@ impl Browseable for Server {
                     .to_string();
                 File {
                     is_dir: f.file_type().is_ok_and(|f| f.is_dir()),
-                    path: if relative.is_empty() {
-                        "/".to_string()
-                    } else {
-                        format!("/{}", relative)
-                    },
+                    path: format!("/{}", relative),
                 }
             })
             .collect();
 
         result.sort_by(sort_files_by_name);
 
-        let dir = Path::new(&target_path);
+        let dir = Path::new(&canonicalized);
         if dir.parent().is_some() && dir.parent().unwrap().starts_with(&self.base_path) {
-            let parent = dir.parent().unwrap();
-            let relative = parent
+            let relative = canonicalized
                 .strip_prefix(&self.base_path)
-                .unwrap_or(parent)
-                .to_string_lossy()
+                .unwrap_or(&canonicalized)
                 .to_string();
+
             result.insert(
                 0,
                 File {
                     is_dir: true,
-                    path: if relative.is_empty() {
-                        "/".to_string()
-                    } else {
-                        format!("/{}", relative)
-                    },
+                    path: format!("{relative}/..")
                 },
             );
         }

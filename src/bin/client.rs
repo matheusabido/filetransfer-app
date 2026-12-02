@@ -19,8 +19,11 @@ use iced::{
 struct State {
     client_files: Vec<File>,
     server_files: Option<Vec<File>>,
+    current_server_path: String,
+
     file_to_send: Option<File>,
     sending_file: bool,
+    
     error_message: Option<String>
 }
 
@@ -55,9 +58,14 @@ fn update(state: &mut State, msg: Msg) -> Task<Msg> {
             }
         }
         Msg::ServerOpen(file) => {
-            return Task::perform(async move {
-                client::Client::fetch_files_from_server(&file.path).await.map_err(|e| e.to_string())
-            }, Msg::FilesReceived);
+            if file.is_dir {
+                state.current_server_path = file.path.clone();
+                return Task::perform(async move {
+                    client::Client::fetch_files_from_server(&file.path).await.map_err(|e| e.to_string())
+                }, Msg::FilesReceived);
+            } else {
+                println!("todo");
+            }
         }
         Msg::CloseModal => {
             if !state.sending_file {
@@ -75,7 +83,10 @@ fn update(state: &mut State, msg: Msg) -> Task<Msg> {
             state.file_to_send = None;
 
             match result {
-                Ok(()) => println!("Arquivo enviado!"),
+                Ok(()) => return Task::done(Msg::ServerOpen(File {
+                    path: state.current_server_path.clone(),
+                    is_dir: true,
+                })),
                 Err(e) => println!("Erro ao enviar: {e}"),
             }
         }
@@ -217,6 +228,7 @@ fn get_initial_state() -> (State, Task<Msg>) {
 
     let state = State {
         client_files: files,
+        current_server_path: "/".into(),
         server_files: None,
         file_to_send: None,
         sending_file: false,
