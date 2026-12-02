@@ -3,7 +3,7 @@ use std::env;
 use filetransfer_app::{
     Browseable, File,
     client::{
-        browser,
+        client,
         components::{file_item, peer_title},
         text_ellipsed::text_ellipsed,
     },
@@ -39,7 +39,7 @@ fn update(state: &mut State, msg: Msg) -> Task<Msg> {
                     .map(|p| p.as_path().to_string_lossy().into())
                     .unwrap_or_else(|_| file.path.clone());
 
-                match browser::Client::default().get_files_from(&canonicalized) {
+                match client::Client::default().get_files_from(&canonicalized) {
                     Ok(files) => {
                         state.client_files = files;
                     }
@@ -62,7 +62,7 @@ fn update(state: &mut State, msg: Msg) -> Task<Msg> {
         Msg::SendFile(file) => {
             state.sending_file = true;
             return Task::perform(async move {
-                browser::Client::send_file_to_server(&file).await.map_err(|e| e.to_string())
+                client::Client::send_file_to_server(&file).await.map_err(|e| e.to_string())
             }, Msg::FileSent);
         },
         Msg::FileSent(result) => {
@@ -190,7 +190,7 @@ fn main() -> iced::Result {
 
 fn get_initial_state() -> State {
     let pwd = env::current_dir().unwrap();
-    let files = browser::Client::default()
+    let files = client::Client::default()
         .get_files_from(pwd.as_path().to_string_lossy().as_ref())
         .unwrap();
 

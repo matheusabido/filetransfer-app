@@ -1,20 +1,22 @@
 use std::{fs, path::Path};
 
+use tokio::io;
+
 use crate::{Browseable, File, sort_files_by_name};
 
-pub struct ServerBrowser {
+pub struct Server {
     pub base_path: String,
 }
 
-impl Default for ServerBrowser {
+impl Default for Server {
     fn default() -> Self {
-        ServerBrowser {
+        Server {
             base_path: format!("{}/tmp", std::env::current_dir().unwrap().to_string_lossy()),
         }
     }
 }
 
-impl ServerBrowser {
+impl Server {
     pub fn init(&self) {
         match fs::exists(self.base_path.clone()) {
             Ok(result) => {
@@ -31,8 +33,8 @@ impl ServerBrowser {
     }
 }
 
-impl Browseable for ServerBrowser {
-    fn get_files_from(&self, path: &str) -> Result<Vec<crate::File>, Box<dyn std::error::Error>> {
+impl Browseable for Server {
+    fn get_files_from(&self, path: &str) -> io::Result<Vec<File>> {
         let target_path = if path.is_empty() {
             self.base_path.clone()
         } else {
@@ -43,20 +45,15 @@ impl Browseable for ServerBrowser {
 
         let canonicalized = fs::canonicalize(&target_path)
             .map(|buf| buf.as_path().to_string_lossy().to_string())
-            .map_err(|_| {
-                Box::new(std::io::Error::new(
-                    std::io::ErrorKind::PermissionDenied,
-                    "Access to the specified path is denied or file does not exist",
-                ))
-            })?;
+            .map_err(|_| io::Error::new(io::ErrorKind::PermissionDenied, "Access to the specified path is denied or file does not exist"))?;
 
         println!("Canonicalized path: {}", canonicalized);
 
         if !canonicalized.starts_with(self.base_path.as_str()) {
-            return Err(Box::new(std::io::Error::new(
-                std::io::ErrorKind::PermissionDenied,
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
                 "Access to the specified path is denied or file does not exist",
-            )));
+            ));
         }
 
         let mut result: Vec<File> = fs::read_dir(&target_path)?

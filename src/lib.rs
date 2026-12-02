@@ -1,6 +1,7 @@
 use std::cmp::Ordering;
 
 use serde::{Deserialize, Serialize};
+use tokio::io;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct File {
@@ -9,7 +10,7 @@ pub struct File {
 }
 
 pub trait Browseable {
-    fn get_files_from(&self, path: &str) -> Result<Vec<File>, Box<dyn std::error::Error>>;
+    fn get_files_from(&self, path: &str) -> io::Result<Vec<File>>;
 }
 
 pub fn sort_files_by_name(a: &File, b: &File) -> Ordering {

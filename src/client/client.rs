@@ -3,13 +3,13 @@ use std::{fs, path::Path};
 use sha2::{Digest, Sha256};
 use tokio::{io::{self, AsyncWriteExt}, net::TcpStream};
 
-use crate::{Browseable, File, protocol::{Message, send}, sort_files_by_name};
+use crate::{Browseable, File, protocol::{Message, read, send}, sort_files_by_name};
 
 #[derive(Default)]
 pub struct Client {}
 
 impl Browseable for Client {
-    fn get_files_from(&self, path: &str) -> Result<Vec<File>, Box<dyn std::error::Error>> {
+    fn get_files_from(&self, path: &str) -> io::Result<Vec<File>> {
         let mut result: Vec<File> = fs::read_dir(path)?
             .filter_map(Result::ok)
             .map(|f| File {
@@ -51,6 +51,9 @@ impl Client {
         send(&mut socket, &message).await?;
         socket.write_all(&bytes).await?;
         socket.flush().await?;
+
+        let message = read(&mut socket).await?;
+        println!("{:?}", message);
         Ok(())
     }
 }
