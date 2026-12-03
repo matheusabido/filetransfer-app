@@ -7,8 +7,7 @@ use filetransfer_app::{
 };
 use iced::{
     Background, Element, Font, Length, Padding, Size, Task, widget::{
-        center, column, container, mouse_area, opaque, responsive, row, scrollable, space,
-        stack, text,
+        Column, Row, center, column, container, mouse_area, opaque, responsive, row, scrollable, space, stack, text,
     }, window,
 };
 
@@ -123,119 +122,146 @@ impl App {
 
     fn view(&self) -> Element<'_, Msg> {
         responsive(|viewport| {
-            let padding = 16.0;
-            let peer_width = viewport.width / 2.0 - padding * 2.0;
+            let base_layout = self.get_base_layout(viewport);
 
-            let server_section = match self.server_files.clone() {
-                Some(files) => {
-                    column![
-                        peer_title("Servidor"),
-                        scrollable(column(files.iter().map(|file| {
-                            file_item(&file.path, file.is_dir, Msg::ServerOpen(file.clone()), Msg::OpenActions(file.clone()))
-                        })))
-                    ]
-                }
-                None => {
-                    column![
-                        peer_title("Servidor"),
-                        text_ellipsed("Nenhum arquivo encontrado").size(12),
-                    ].spacing(16)
-                }
-            };
-
-            let base = row![
-                column![
-                    peer_title("Seu computador"),
-                    scrollable(column(self.client_files.iter().map(|file| {
-                        file_item(&file.path, file.is_dir, Msg::ClientOpen(file.clone()), Msg::OpenActions(file.clone()))
-                    })))
-                    .height(Length::Fill),
-                ]
-                .width(peer_width),
-                server_section.width(peer_width),
-            ]
-            .spacing(8)
-            .padding(Padding::new(padding));
-
-            match self.error_message.clone() {
-                Some(error_message) => {
-                    let error_modal = opaque(
-                        mouse_area(
-                            center(
-                                opaque(
-                                    container(
-                                        column![
-                                            text_ellipsed("Erro!"),
-                                            text_ellipsed(error_message).size(14),
-                                            row![
-                                                space::horizontal(),
-                                                primary_button("Ok", false).on_press(Msg::CloseError),
-                                            ]
-                                        ]
-                                    )
-                                    .padding(16)
-                                    .style(|theme| container::Style {
-                                        background: Some(Background::Color(
-                                            theme.extended_palette().background.weak.color,
-                                        )),
-                                        border: iced::Border::default().rounded(24),
-                                        ..container::Style::default()
-                                    })
-                                    .width((viewport.width / 2.0).min(800.0)),
-                                ),
-                            ),
-                        )
-                        .on_press(Msg::CloseError),
-                    );
-                    return stack![base, error_modal].into();
+            let error_modal = self.get_error_modal(viewport);
+            match error_modal {
+                Some(modal) => {
+                    return stack![base_layout, modal].into()
                 }
                 _ => {}
             }
 
-            if self.file_to_send.is_none() {
-                return base.into();
+            let confirmation_modal = self.get_file_confirmation_modal(viewport);
+            match confirmation_modal {
+                Some(modal) => stack![base_layout, modal].into(),
+                _ => base_layout.into(),
             }
-
-            let file = self.file_to_send.as_ref().unwrap();
-            let confirmation_modal = opaque(
-                mouse_area(center(opaque(
-                    container(
-                        column![
-                            column![
-                                text_ellipsed("Deseja enviar este arquivo ao servidor?"),
-                                text(file.path.clone()).size(12).font(Font::MONOSPACE),
-                            ],
-                            row![
-                                space::horizontal(),
-                                secondary_button("Cancelar", false).on_press(Msg::CloseModal),
-                                primary_button("Enviar", self.sending_file)
-                                    .on_press_with(|| {
-                                        if self.file_to_send.is_none() {
-                                            return Msg::CloseModal;
-                                        }
-                                        Msg::SendFile(self.file_to_send.clone().unwrap())
-                                    })
-                            ]
-                            .spacing(8)
-                        ]
-                        .spacing(8),
-                    )
-                    .padding(16)
-                    .style(|theme| container::Style {
-                        background: Some(Background::Color(
-                            theme.extended_palette().background.weak.color,
-                        )),
-                        border: iced::Border::default().rounded(24),
-                        ..container::Style::default()
-                    })
-                    .width((viewport.width / 2.0).min(800.0)),
-                )))
-                .on_press(Msg::CloseModal),
-            );
-
-            return stack![base, confirmation_modal].width(Length::Fill).into();
         })
         .into()
+    }
+
+    fn get_base_layout(&self, size: Size) -> Row<'_, Msg> {
+        let padding = 16.0;
+        let peer_width = size.width / 2.0 - padding * 2.0;
+
+        let server_section = self.get_server_section();
+
+        row![
+            column![
+                peer_title("Seu computador"),
+                scrollable(column(self.client_files.iter().map(|file| {
+                    file_item(&file.path, file.is_dir, Msg::ClientOpen(file.clone()), Msg::OpenActions(file.clone()))
+                })))
+                .height(Length::Fill),
+            ]
+            .width(peer_width),
+            server_section.width(peer_width),
+        ]
+        .spacing(8)
+        .padding(Padding::new(padding))
+    }
+
+    fn get_server_section(&self) -> Column<'_, Msg> {
+        match self.server_files.clone() {
+            Some(files) => {
+                column![
+                    peer_title("Servidor"),
+                    scrollable(column(files.iter().map(|file| {
+                        file_item(&file.path, file.is_dir, Msg::ServerOpen(file.clone()), Msg::OpenActions(file.clone()))
+                    })))
+                ].into()
+            }
+            None => {
+                column![
+                    peer_title("Servidor"),
+                    text_ellipsed("Nenhum arquivo encontrado").size(12),
+                ]
+                .spacing(16)
+                .into()
+            }
+        }
+    }
+
+    fn get_error_modal(&self, size: Size) -> Option<Element<'_, Msg>> {
+        match &self.error_message {
+            Some(error_message) => {
+                let error_modal = opaque(
+                    mouse_area(
+                        center(
+                            opaque(
+                                container(
+                                    column![
+                                        text_ellipsed("Erro!"),
+                                        text_ellipsed(error_message).size(14),
+                                        row![
+                                            space::horizontal(),
+                                            primary_button("Ok", false).on_press(Msg::CloseError),
+                                        ]
+                                    ]
+                                )
+                                .padding(16)
+                                .style(|theme| container::Style {
+                                    background: Some(Background::Color(
+                                        theme.extended_palette().background.weak.color,
+                                    )),
+                                    border: iced::Border::default().rounded(24),
+                                    ..container::Style::default()
+                                })
+                                .width((size.width / 2.0).min(800.0)),
+                            ),
+                        ),
+                    )
+                    .on_press(Msg::CloseError),
+                );
+                Some(error_modal)
+            }
+            _ => None
+        }
+    }
+
+    fn get_file_confirmation_modal(&self, size: Size) -> Option<Element<'_, Msg>> {
+        match &self.file_to_send {
+            Some(file) => {
+                let confirmation_modal = opaque(
+                    mouse_area(center(opaque(
+                        container(
+                            column![
+                                column![
+                                    text_ellipsed("Deseja enviar este arquivo ao servidor?"),
+                                    text(file.path.clone()).size(12).font(Font::MONOSPACE),
+                                ],
+                                row![
+                                    space::horizontal(),
+                                    secondary_button("Cancelar", false).on_press(Msg::CloseModal),
+                                    primary_button("Enviar", self.sending_file)
+                                        .on_press_with(|| {
+                                            if self.file_to_send.is_none() {
+                                                return Msg::CloseModal;
+                                            }
+                                            Msg::SendFile(self.file_to_send.clone().unwrap())
+                                        })
+                                ]
+                                .spacing(8)
+                            ]
+                            .spacing(8),
+                        )
+                        .padding(16)
+                        .style(|theme| container::Style {
+                            background: Some(Background::Color(
+                                theme.extended_palette().background.weak.color,
+                            )),
+                            border: iced::Border::default().rounded(24),
+                            ..container::Style::default()
+                        })
+                        .width((size.width / 2.0).min(800.0)),
+                    )))
+                    .on_press(Msg::CloseModal),
+                );
+                Some(confirmation_modal)
+            },
+            _ => None
+        }
     }
 }
 
