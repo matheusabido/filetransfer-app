@@ -1,21 +1,6 @@
-use iced::{
-    Alignment, Background, Element, Font, Length, Padding, Theme,
-    font::Weight,
-    widget::{button, column, container, row, svg, text},
-};
+use iced::{Alignment, Background, Element, Length, Padding, Theme, widget::{button, column, container, row, svg, text}};
 
-use super::text_ellipsed::{Ellipsis, text_ellipsed};
-
-pub fn peer_title<'a, Message: 'a>(title: &'a str) -> Element<'a, Message> {
-    text_ellipsed(title)
-        .width(Length::Fill)
-        .align_x(Alignment::Center)
-        .font(Font {
-            weight: Weight::Bold,
-            ..Font::DEFAULT
-        })
-        .into()
-}
+use crate::client::components::text_ellipsed::{Ellipsis, text_ellipsed};
 
 const FOLDER_ICON: &[u8] = include_bytes!(concat!(
     env!("CARGO_MANIFEST_DIR"),

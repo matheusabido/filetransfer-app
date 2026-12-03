@@ -54,8 +54,11 @@ impl Client {
         socket.flush().await?;
 
         let message = read(&mut socket).await?;
-        println!("{:?}", message);
-        Ok(())
+        match message {
+            Message::Ack { } => return Ok(()),
+            Message::Fail { reason } => return Err(io::Error::new(io::ErrorKind::Other, reason)),
+            _ => return Err(io::Error::new(io::ErrorKind::InvalidData, "invalid ack message received")),
+        }
     }
     
     pub async fn fetch_files_from_server(path: &str) -> io::Result<Vec<File>> {

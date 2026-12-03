@@ -45,7 +45,7 @@ async fn handle(socket: &mut TcpStream) -> io::Result<()> {
             socket.read_exact(&mut bytes).await?;
             
             let filename = path.rsplit('/').next().unwrap();
-            if filename.starts_with(".") {
+            if filename == ".." {
                 let answer = Message::Fail {
                     reason: "invalid filename".to_string(),
                 };

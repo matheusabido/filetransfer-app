@@ -1,11 +1,8 @@
 use std::env;
 
 use filetransfer_app::{
-    Browseable, File,
-    client::{
-        client,
-        components::{file_item, peer_title},
-        text_ellipsed::text_ellipsed,
+    Browseable, File, client::{
+        client, components::{file_item, peer_title, text_ellipsed},
     },
 };
 use iced::{
@@ -35,6 +32,7 @@ enum Msg {
     SendFile(File),
     FileSent(Result<(), String>),
     FilesReceived(Result<Vec<File>, String>),
+    CloseError,
 }
 
 fn update(state: &mut State, msg: Msg) -> Task<Msg> {
@@ -88,7 +86,7 @@ fn update(state: &mut State, msg: Msg) -> Task<Msg> {
                     path: state.current_server_path.clone(),
                     is_dir: true,
                 })),
-                Err(e) => println!("Erro ao enviar: {e}"),
+                Err(e) => state.error_message = Some(e.to_string()),
             }
         }
         Msg::FilesReceived(result) => {
@@ -100,6 +98,9 @@ fn update(state: &mut State, msg: Msg) -> Task<Msg> {
                     state.error_message = Some(e)
                 }
             }
+        }
+        Msg::CloseError => {
+            state.error_message = None;
         }
     }
 
@@ -141,6 +142,55 @@ fn view(state: &State) -> Element<'_, Msg> {
         ]
         .spacing(8)
         .padding(Padding::new(padding));
+
+        match state.error_message.clone() {
+            Some(error_message) => {
+                let error_modal = opaque(
+                    mouse_area(
+                        center(
+                            opaque(
+                                container(
+                                    column![
+                                        text_ellipsed("Erro!"),
+                                        text_ellipsed(error_message).size(14),
+                                        row![
+                                            space::horizontal(),
+                                            button(text("Ok")
+                                                .font(Font::MONOSPACE)
+                                                .size(14))
+                                                .style(|theme: &Theme, status: button::Status| button::Style {
+                                                    background: Some(Background::Color(match status {
+                                                        _ if state.sending_file => theme.extended_palette().primary.weak.color,
+                                                        button::Status::Pressed => theme.extended_palette().primary.strong.color,
+                                                        button::Status::Hovered => theme.extended_palette().primary.weak.color,
+                                                        _ => theme.palette().primary,
+                                                    })),
+                                                    text_color: theme.palette().text,
+                                                    border: iced::Border::default().rounded(8),
+                                                    ..button::Style::default()
+                                                })
+                                                .on_press(Msg::CloseError),
+                                        ]
+                                    ]
+                                )
+                                .padding(16)
+                                .style(|theme| container::Style {
+                                    background: Some(Background::Color(
+                                        theme.extended_palette().background.weak.color,
+                                    )),
+                                    border: iced::Border::default().rounded(24),
+                                    ..container::Style::default()
+                                })
+                                .width((viewport.width / 2.0).min(800.0)),
+                            ),
+                        ),
+                    )
+                    .on_press(Msg::CloseError),
+                );
+                return stack![base, error_modal].into();
+            }
+            _ => {}
+        }
 
         if state.file_to_send.is_none() {
             return base.into();
