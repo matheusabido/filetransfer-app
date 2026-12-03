@@ -7,6 +7,7 @@ use tokio::io;
 pub struct File {
     pub path: String,
     pub is_dir: bool,
+    pub is_client: bool,
 }
 
 pub trait Browseable {

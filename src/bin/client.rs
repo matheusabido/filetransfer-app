@@ -33,6 +33,8 @@ enum Msg {
     FileSent(Result<(), String>),
     FilesReceived(Result<Vec<File>, String>),
     CloseError,
+    OpenActions(File),
+    Print(String),
 }
 
 fn update(state: &mut State, msg: Msg) -> Task<Msg> {
@@ -85,6 +87,7 @@ fn update(state: &mut State, msg: Msg) -> Task<Msg> {
                 Ok(()) => return Task::done(Msg::ServerOpen(File {
                     path: state.current_server_path.clone(),
                     is_dir: true,
+                    is_client: false,
                 })),
                 Err(e) => state.error_message = Some(e.to_string()),
             }
@@ -102,6 +105,16 @@ fn update(state: &mut State, msg: Msg) -> Task<Msg> {
         Msg::CloseError => {
             state.error_message = None;
         }
+        Msg::OpenActions(file) => {
+            if file.is_client {
+                println!("actions for client");
+            } else {
+                println!("actions for server");
+            }
+        }
+        Msg::Print(text) => {
+            println!("{}", text);
+        }
     }
 
     Task::none()
@@ -117,7 +130,7 @@ fn view(state: &State) -> Element<'_, Msg> {
                 column![
                     peer_title("Servidor"),
                     scrollable(column(files.iter().map(|file| {
-                        file_item(&file.path, file.is_dir, Msg::ServerOpen(file.clone()))
+                        file_item(&file.path, file.is_dir, Msg::ServerOpen(file.clone()), Msg::OpenActions(file.clone()))
                     })))
                 ]
             }
@@ -133,7 +146,7 @@ fn view(state: &State) -> Element<'_, Msg> {
             column![
                 peer_title("Seu computador"),
                 scrollable(column(state.client_files.iter().map(|file| {
-                    file_item(&file.path, file.is_dir, Msg::ClientOpen(file.clone()))
+                    file_item(&file.path, file.is_dir, Msg::ClientOpen(file.clone()), Msg::OpenActions(file.clone()))
                 })))
                 .height(Length::Fill),
             ]
@@ -249,7 +262,7 @@ fn get_initial_state() -> (State, Task<Msg>) {
         error_message: None,
     };
 
-    let task = Task::done(Msg::ServerOpen(File { path: "/".into(), is_dir: true }));
+    let task = Task::done(Msg::ServerOpen(File { path: "/".into(), is_dir: true, is_client: false }));
 
     (state, task)
 }

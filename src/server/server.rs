@@ -64,6 +64,7 @@ impl Browseable for Server {
                 File {
                     is_dir: f.file_type().is_ok_and(|f| f.is_dir()),
                     path: format!("/{}", relative),
+                    is_client: false,
                 }
             })
             .collect();
@@ -81,7 +82,8 @@ impl Browseable for Server {
                 0,
                 File {
                     is_dir: true,
-                    path: format!("{relative}/..")
+                    path: format!("{relative}/.."),
+                    is_client: false,
                 },
             );
         }

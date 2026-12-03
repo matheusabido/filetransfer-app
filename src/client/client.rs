@@ -15,6 +15,7 @@ impl Browseable for Client {
             .map(|f| File {
                 is_dir: f.file_type().is_ok_and(|f| f.is_dir()),
                 path: f.path().to_string_lossy().into(),
+                is_client: true,
             })
             .collect();
 
@@ -27,6 +28,7 @@ impl Browseable for Client {
                 File {
                     path: dir.join("..").to_string_lossy().into(),
                     is_dir: true,
+                    is_client: true,
                 },
             );
         }

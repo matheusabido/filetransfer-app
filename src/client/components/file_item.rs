@@ -1,4 +1,4 @@
-use iced::{Alignment, Background, Element, Length, Padding, Theme, widget::{button, column, container, row, svg, text}};
+use iced::{Alignment, Background, Element, Length, Padding, Theme, widget::{button, column, container, mouse_area, opaque, row, svg, text}};
 
 use crate::client::components::text_ellipsed::{Ellipsis, text_ellipsed};
 
@@ -13,6 +13,7 @@ pub fn file_item<'a, Message: Clone + 'a>(
     path: &str,
     is_dir: bool,
     on_press: Message,
+    on_right_press: Message,
 ) -> Element<'a, Message> {
     let bytes = if is_dir { FOLDER_ICON } else { FILE_ICON };
     let icon = svg(svg::Handle::from_memory(bytes)).width(20).height(20);
@@ -45,24 +46,28 @@ pub fn file_item<'a, Message: Clone + 'a>(
     .align_y(Alignment::Center)
     .spacing(8);
 
-    button(content)
-        .on_press(on_press)
-        .width(Length::Fill)
-        .padding(8)
-        .style(|theme: &Theme, status| {
-            let palette = theme.extended_palette();
-            let background = match status {
-                button::Status::Hovered => Some(palette.background.weak.color.into()),
-                button::Status::Pressed => Some(palette.background.strong.color.into()),
-                _ => None,
-            };
+    opaque(
+        mouse_area(
+            button(content)
+                .on_press(on_press)
+                .width(Length::Fill)
+                .padding(8)
+                .style(|theme: &Theme, status| {
+                    let palette = theme.extended_palette();
+                    let background = match status {
+                        button::Status::Hovered => Some(palette.background.weak.color.into()),
+                        button::Status::Pressed => Some(palette.background.strong.color.into()),
+                        _ => None,
+                    };
 
-            button::Style {
-                background,
-                text_color: palette.background.base.text,
-                border: iced::Border::default().rounded(8),
-                ..button::Style::default()
-            }
-        })
-        .into()
+                    button::Style {
+                        background,
+                        text_color: palette.background.base.text,
+                        border: iced::Border::default().rounded(8),
+                        ..button::Style::default()
+                    }
+                })
+        )
+        .on_right_press(on_right_press),
+    )
 }
