@@ -2,12 +2,12 @@ use std::env;
 
 use filetransfer_app::{
     Browseable, File, client::{
-        client, components::{file_item, peer_title, text_ellipsed},
+        client, components::{file_item, peer_title, primary_button, secondary_button, text_ellipsed},
     },
 };
 use iced::{
-    Background, Element, Font, Length, Padding, Size, Task, Theme, widget::{
-        button, center, column, container, mouse_area, opaque, responsive, row, scrollable, space,
+    Background, Element, Font, Length, Padding, Size, Task, widget::{
+        center, column, container, mouse_area, opaque, responsive, row, scrollable, space,
         stack, text,
     }, window,
 };
@@ -155,21 +155,7 @@ fn view(state: &State) -> Element<'_, Msg> {
                                         text_ellipsed(error_message).size(14),
                                         row![
                                             space::horizontal(),
-                                            button(text("Ok")
-                                                .font(Font::MONOSPACE)
-                                                .size(14))
-                                                .style(|theme: &Theme, status: button::Status| button::Style {
-                                                    background: Some(Background::Color(match status {
-                                                        _ if state.sending_file => theme.extended_palette().primary.weak.color,
-                                                        button::Status::Pressed => theme.extended_palette().primary.strong.color,
-                                                        button::Status::Hovered => theme.extended_palette().primary.weak.color,
-                                                        _ => theme.palette().primary,
-                                                    })),
-                                                    text_color: theme.palette().text,
-                                                    border: iced::Border::default().rounded(8),
-                                                    ..button::Style::default()
-                                                })
-                                                .on_press(Msg::CloseError),
+                                            primary_button("Ok", false).on_press(Msg::CloseError),
                                         ]
                                     ]
                                 )
@@ -207,31 +193,8 @@ fn view(state: &State) -> Element<'_, Msg> {
                         ],
                         row![
                             space::horizontal(),
-                            button(text("Cancelar").font(Font::MONOSPACE).size(14))
-                                .style(|theme: &Theme, status: button::Status| button::Style {
-                                    background: Some(Background::Color(match status {
-                                        _ if state.sending_file => theme.extended_palette().secondary.weak.color,
-                                        button::Status::Pressed => theme.extended_palette().secondary.strong.color,
-                                        button::Status::Hovered => theme.extended_palette().secondary.weak.color,
-                                        _ => theme.extended_palette().secondary.base.color,
-                                    })),
-                                    border: iced::Border::default().rounded(8),
-                                    text_color: theme.palette().text,
-                                    ..button::Style::default()
-                                })
-                                .on_press(Msg::CloseModal),
-                            button(text("Enviar").font(Font::MONOSPACE).size(14))
-                                .style(|theme: &Theme, status: button::Status| button::Style {
-                                    background: Some(Background::Color(match status {
-                                        _ if state.sending_file => theme.extended_palette().primary.weak.color,
-                                        button::Status::Pressed => theme.extended_palette().primary.strong.color,
-                                        button::Status::Hovered => theme.extended_palette().primary.weak.color,
-                                        _ => theme.palette().primary,
-                                    })),
-                                    text_color: theme.palette().text,
-                                    border: iced::Border::default().rounded(8),
-                                    ..button::Style::default()
-                                })
+                            secondary_button("Cancelar", false).on_press(Msg::CloseModal),
+                            primary_button("Enviar", state.sending_file)
                                 .on_press_with(|| {
                                     if state.file_to_send.is_none() {
                                         return Msg::CloseModal;
