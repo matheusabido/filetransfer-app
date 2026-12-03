@@ -13,7 +13,7 @@ use iced::{
 };
 
 #[derive(Default)]
-struct State {
+struct App {
     client_files: Vec<File>,
     server_files: Option<Vec<File>>,
     current_server_path: String,
@@ -37,208 +37,210 @@ enum Msg {
     Print(String),
 }
 
-fn update(state: &mut State, msg: Msg) -> Task<Msg> {
-    match msg {
-        Msg::ClientOpen(file) => {
-            if file.is_dir {
-                let canonicalized = std::fs::canonicalize(file.path.clone())
-                    .map(|p| p.as_path().to_string_lossy().into())
-                    .unwrap_or_else(|_| file.path.clone());
+impl App {
+    fn update(&mut self, msg: Msg) -> Task<Msg> {
+        match msg {
+            Msg::ClientOpen(file) => {
+                if file.is_dir {
+                    let canonicalized = std::fs::canonicalize(file.path.clone())
+                        .map(|p| p.as_path().to_string_lossy().into())
+                        .unwrap_or_else(|_| file.path.clone());
 
-                match client::Client::default().get_files_from(&canonicalized) {
-                    Ok(files) => {
-                        state.client_files = files;
+                    match client::Client::default().get_files_from(&canonicalized) {
+                        Ok(files) => {
+                            self.client_files = files;
+                        }
+                        Err(_) => {
+                            println!("Could not open {}", file.path);
+                        }
                     }
-                    Err(_) => {
-                        println!("Could not open {}", file.path);
-                    }
+                } else {
+                    self.file_to_send = Some(file);
                 }
-            } else {
-                state.file_to_send = Some(file);
             }
-        }
-        Msg::ServerOpen(file) => {
-            if file.is_dir {
-                state.current_server_path = file.path.clone();
+            Msg::ServerOpen(file) => {
+                if file.is_dir {
+                    self.current_server_path = file.path.clone();
+                    return Task::perform(async move {
+                        client::Client::fetch_files_from_server(&file.path).await.map_err(|e| e.to_string())
+                    }, Msg::FilesReceived);
+                } else {
+                    println!("todo");
+                }
+            }
+            Msg::CloseModal => {
+                if !self.sending_file {
+                    self.file_to_send = None;
+                }
+            },
+            Msg::SendFile(file) => {
+                self.sending_file = true;
+                let destination = self.current_server_path.clone();
                 return Task::perform(async move {
-                    client::Client::fetch_files_from_server(&file.path).await.map_err(|e| e.to_string())
-                }, Msg::FilesReceived);
-            } else {
-                println!("todo");
-            }
-        }
-        Msg::CloseModal => {
-            if !state.sending_file {
-                state.file_to_send = None;
-            }
-        },
-        Msg::SendFile(file) => {
-            state.sending_file = true;
-            let destination = state.current_server_path.clone();
-            return Task::perform(async move {
-                client::Client::send_file_to_server(&file, Some(destination)).await.map_err(|e| e.to_string())
-            }, Msg::FileSent);
-        },
-        Msg::FileSent(result) => {
-            state.sending_file = false;
-            state.file_to_send = None;
+                    client::Client::send_file_to_server(&file, Some(destination)).await.map_err(|e| e.to_string())
+                }, Msg::FileSent);
+            },
+            Msg::FileSent(result) => {
+                self.sending_file = false;
+                self.file_to_send = None;
 
-            match result {
-                Ok(()) => return Task::done(Msg::ServerOpen(File {
-                    path: state.current_server_path.clone(),
-                    is_dir: true,
-                    is_client: false,
-                })),
-                Err(e) => state.error_message = Some(e.to_string()),
-            }
-        }
-        Msg::FilesReceived(result) => {
-            match result {
-                Ok(files) => {
-                    state.server_files = Some(files);
-                }
-                Err(e) => {
-                    state.error_message = Some(e)
+                match result {
+                    Ok(()) => return Task::done(Msg::ServerOpen(File {
+                        path: self.current_server_path.clone(),
+                        is_dir: true,
+                        is_client: false,
+                    })),
+                    Err(e) => self.error_message = Some(e.to_string()),
                 }
             }
-        }
-        Msg::CloseError => {
-            state.error_message = None;
-        }
-        Msg::OpenActions(file) => {
-            if file.is_client {
-                println!("actions for client");
-            } else {
-                println!("actions for server");
+            Msg::FilesReceived(result) => {
+                match result {
+                    Ok(files) => {
+                        self.server_files = Some(files);
+                    }
+                    Err(e) => {
+                        self.error_message = Some(e)
+                    }
+                }
+            }
+            Msg::CloseError => {
+                self.error_message = None;
+            }
+            Msg::OpenActions(file) => {
+                if file.is_client {
+                    println!("actions for client");
+                } else {
+                    println!("actions for server");
+                }
+            }
+            Msg::Print(text) => {
+                println!("{}", text);
             }
         }
-        Msg::Print(text) => {
-            println!("{}", text);
-        }
+
+        Task::none()
     }
 
-    Task::none()
-}
+    fn view(&self) -> Element<'_, Msg> {
+        responsive(|viewport| {
+            let padding = 16.0;
+            let peer_width = viewport.width / 2.0 - padding * 2.0;
 
-fn view(state: &State) -> Element<'_, Msg> {
-    responsive(|viewport| {
-        let padding = 16.0;
-        let peer_width = viewport.width / 2.0 - padding * 2.0;
-
-        let server_section = match state.server_files.clone() {
-            Some(files) => {
-                column![
-                    peer_title("Servidor"),
-                    scrollable(column(files.iter().map(|file| {
-                        file_item(&file.path, file.is_dir, Msg::ServerOpen(file.clone()), Msg::OpenActions(file.clone()))
-                    })))
-                ]
-            }
-            None => {
-                column![
-                    peer_title("Servidor"),
-                    text_ellipsed("Nenhum arquivo encontrado").size(12),
-                ].spacing(16)
-            }
-        };
-
-        let base = row![
-            column![
-                peer_title("Seu computador"),
-                scrollable(column(state.client_files.iter().map(|file| {
-                    file_item(&file.path, file.is_dir, Msg::ClientOpen(file.clone()), Msg::OpenActions(file.clone()))
-                })))
-                .height(Length::Fill),
-            ]
-            .width(peer_width),
-            server_section.width(peer_width),
-        ]
-        .spacing(8)
-        .padding(Padding::new(padding));
-
-        match state.error_message.clone() {
-            Some(error_message) => {
-                let error_modal = opaque(
-                    mouse_area(
-                        center(
-                            opaque(
-                                container(
-                                    column![
-                                        text_ellipsed("Erro!"),
-                                        text_ellipsed(error_message).size(14),
-                                        row![
-                                            space::horizontal(),
-                                            primary_button("Ok", false).on_press(Msg::CloseError),
-                                        ]
-                                    ]
-                                )
-                                .padding(16)
-                                .style(|theme| container::Style {
-                                    background: Some(Background::Color(
-                                        theme.extended_palette().background.weak.color,
-                                    )),
-                                    border: iced::Border::default().rounded(24),
-                                    ..container::Style::default()
-                                })
-                                .width((viewport.width / 2.0).min(800.0)),
-                            ),
-                        ),
-                    )
-                    .on_press(Msg::CloseError),
-                );
-                return stack![base, error_modal].into();
-            }
-            _ => {}
-        }
-
-        if state.file_to_send.is_none() {
-            return base.into();
-        }
-
-        let file = state.file_to_send.as_ref().unwrap();
-        let confirmation_modal = opaque(
-            mouse_area(center(opaque(
-                container(
+            let server_section = match self.server_files.clone() {
+                Some(files) => {
                     column![
-                        column![
-                            text_ellipsed("Deseja enviar este arquivo ao servidor?"),
-                            text(file.path.clone()).size(12).font(Font::MONOSPACE),
-                        ],
-                        row![
-                            space::horizontal(),
-                            secondary_button("Cancelar", false).on_press(Msg::CloseModal),
-                            primary_button("Enviar", state.sending_file)
-                                .on_press_with(|| {
-                                    if state.file_to_send.is_none() {
-                                        return Msg::CloseModal;
-                                    }
-                                    Msg::SendFile(state.file_to_send.clone().unwrap())
-                                })
-                        ]
-                        .spacing(8)
+                        peer_title("Servidor"),
+                        scrollable(column(files.iter().map(|file| {
+                            file_item(&file.path, file.is_dir, Msg::ServerOpen(file.clone()), Msg::OpenActions(file.clone()))
+                        })))
                     ]
-                    .spacing(8),
-                )
-                .padding(16)
-                .style(|theme| container::Style {
-                    background: Some(Background::Color(
-                        theme.extended_palette().background.weak.color,
-                    )),
-                    border: iced::Border::default().rounded(24),
-                    ..container::Style::default()
-                })
-                .width((viewport.width / 2.0).min(800.0)),
-            )))
-            .on_press(Msg::CloseModal),
-        );
+                }
+                None => {
+                    column![
+                        peer_title("Servidor"),
+                        text_ellipsed("Nenhum arquivo encontrado").size(12),
+                    ].spacing(16)
+                }
+            };
 
-        return stack![base, confirmation_modal].width(Length::Fill).into();
-    })
-    .into()
+            let base = row![
+                column![
+                    peer_title("Seu computador"),
+                    scrollable(column(self.client_files.iter().map(|file| {
+                        file_item(&file.path, file.is_dir, Msg::ClientOpen(file.clone()), Msg::OpenActions(file.clone()))
+                    })))
+                    .height(Length::Fill),
+                ]
+                .width(peer_width),
+                server_section.width(peer_width),
+            ]
+            .spacing(8)
+            .padding(Padding::new(padding));
+
+            match self.error_message.clone() {
+                Some(error_message) => {
+                    let error_modal = opaque(
+                        mouse_area(
+                            center(
+                                opaque(
+                                    container(
+                                        column![
+                                            text_ellipsed("Erro!"),
+                                            text_ellipsed(error_message).size(14),
+                                            row![
+                                                space::horizontal(),
+                                                primary_button("Ok", false).on_press(Msg::CloseError),
+                                            ]
+                                        ]
+                                    )
+                                    .padding(16)
+                                    .style(|theme| container::Style {
+                                        background: Some(Background::Color(
+                                            theme.extended_palette().background.weak.color,
+                                        )),
+                                        border: iced::Border::default().rounded(24),
+                                        ..container::Style::default()
+                                    })
+                                    .width((viewport.width / 2.0).min(800.0)),
+                                ),
+                            ),
+                        )
+                        .on_press(Msg::CloseError),
+                    );
+                    return stack![base, error_modal].into();
+                }
+                _ => {}
+            }
+
+            if self.file_to_send.is_none() {
+                return base.into();
+            }
+
+            let file = self.file_to_send.as_ref().unwrap();
+            let confirmation_modal = opaque(
+                mouse_area(center(opaque(
+                    container(
+                        column![
+                            column![
+                                text_ellipsed("Deseja enviar este arquivo ao servidor?"),
+                                text(file.path.clone()).size(12).font(Font::MONOSPACE),
+                            ],
+                            row![
+                                space::horizontal(),
+                                secondary_button("Cancelar", false).on_press(Msg::CloseModal),
+                                primary_button("Enviar", self.sending_file)
+                                    .on_press_with(|| {
+                                        if self.file_to_send.is_none() {
+                                            return Msg::CloseModal;
+                                        }
+                                        Msg::SendFile(self.file_to_send.clone().unwrap())
+                                    })
+                            ]
+                            .spacing(8)
+                        ]
+                        .spacing(8),
+                    )
+                    .padding(16)
+                    .style(|theme| container::Style {
+                        background: Some(Background::Color(
+                            theme.extended_palette().background.weak.color,
+                        )),
+                        border: iced::Border::default().rounded(24),
+                        ..container::Style::default()
+                    })
+                    .width((viewport.width / 2.0).min(800.0)),
+                )))
+                .on_press(Msg::CloseModal),
+            );
+
+            return stack![base, confirmation_modal].width(Length::Fill).into();
+        })
+        .into()
+    }
 }
 
 fn main() -> iced::Result {
-    iced::application(get_initial_state, update, view)
+    iced::application(get_initial_state, App::update, App::view)
         .window(window::Settings {
             size: Size::new(1000.0, 700.0), // tamanho inicial
             min_size: Some(Size::new(600.0, 400.0)),
@@ -247,13 +249,13 @@ fn main() -> iced::Result {
         .run()
 }
 
-fn get_initial_state() -> (State, Task<Msg>) {
+fn get_initial_state() -> (App, Task<Msg>) {
     let pwd = env::current_dir().unwrap();
     let files = client::Client::default()
         .get_files_from(pwd.as_path().to_string_lossy().as_ref())
         .unwrap();
 
-    let state = State {
+    let state = App {
         client_files: files,
         current_server_path: "/".into(),
         server_files: None,
