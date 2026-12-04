@@ -25,11 +25,7 @@ impl Browseable for Client {
         if dir.parent().is_some() {
             result.insert(
                 0,
-                File {
-                    path: dir.join("..").to_string_lossy().into(),
-                    is_dir: true,
-                    is_client: true,
-                },
+                File::from_dir(&dir.join("..").to_string_lossy(), true),
             );
         }
 

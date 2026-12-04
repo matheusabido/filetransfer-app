@@ -80,11 +80,7 @@ impl Browseable for Server {
 
             result.insert(
                 0,
-                File {
-                    is_dir: true,
-                    path: format!("{relative}/.."),
-                    is_client: false,
-                },
+                File::from_dir(&format!("{relative}/.."), false),
             );
         }
 

@@ -6,7 +6,7 @@ use filetransfer_app::{
     },
 };
 use iced::{
-    Background, Border, Element, Font, Length, Padding, Size, Task, Theme, border::Radius, widget::{
+    Background, Border, Element, Font, Length, Padding, Size, Task, Theme, border::Radius, font::{Family, Weight}, widget::{
         Column, Row, center, column, container, mouse_area, opaque, responsive, row, scrollable, space, stack, text,
     }, window,
 };
@@ -15,6 +15,8 @@ use iced::{
 struct App {
     client_files: Vec<File>,
     server_files: Option<Vec<File>>,
+
+    current_client_path: String,
     current_server_path: String,
 
     file_to_send: Option<File>,
@@ -33,7 +35,7 @@ struct App {
 #[derive(Debug, Clone)]
 enum ActionType {
     FileAction(File),
-    DirectoryAction,
+    DirectoryAction(File),
 }
 
 #[derive(Debug, Clone)]
@@ -67,11 +69,12 @@ impl App {
                     match client::Client::default().get_files_from(&canonicalized) {
                         Ok(files) => {
                             self.client_files = files;
+                            self.current_client_path = canonicalized;
                         }
                         Err(_) => {
-                            println!("Could not open {}", file.path);
+                            self.error_message = Some(format!("Could not open {}", file.path));
                         }
-                    }
+                    };
                 } else {
                     self.file_to_send = Some(file);
                 }
@@ -106,11 +109,7 @@ impl App {
                 self.file_to_send = None;
 
                 match result {
-                    Ok(()) => return Task::done(Msg::ServerOpen(File {
-                        path: self.current_server_path.clone(),
-                        is_dir: true,
-                        is_client: false,
-                    })),
+                    Ok(()) => return Task::done(Msg::ServerOpen(File::from_dir(&self.current_server_path, false))),
                     Err(e) => self.error_message = Some(e.to_string()),
                 }
             }
@@ -120,9 +119,10 @@ impl App {
                         self.server_files = Some(files);
                     }
                     Err(e) => {
-                        self.error_message = Some(e)
+                        self.error_message = Some(e);
                     }
                 }
+                return Task::done(Msg::CloseActions);
             }
             Msg::CloseError => {
                 self.error_message = None;
@@ -164,7 +164,7 @@ impl App {
                 _ => {},
             }
 
-            let actions = self.get_actions_container();
+            let actions = self.get_actions_container(viewport);
 
             mouse_area(stack![base_layout, actions])
                 .on_press(Msg::CloseActions)
@@ -192,14 +192,14 @@ impl App {
                     .width(peer_width),
                 )
                 .on_press(Msg::CloseActions)
-                .on_right_press(Msg::OpenActions(ActionType::DirectoryAction)),
+                .on_right_press(Msg::OpenActions(ActionType::DirectoryAction(File::from_dir(&self.current_client_path, true)))),
             ),
             opaque(
                 mouse_area(
                     server_section.width(peer_width),
                 )
                 .on_press(Msg::CloseActions)
-                .on_right_press(Msg::OpenActions(ActionType::DirectoryAction)),
+                .on_right_press(Msg::OpenActions(ActionType::DirectoryAction(File::from_dir(&self.current_server_path, false)))),
             ),
         ]
         .width(Length::Fill)
@@ -311,14 +311,43 @@ impl App {
         }
     }
 
-    fn get_actions_container(&self) -> Option<Element<'_, Msg>> {
+    fn get_actions_container(&self, size: Size) -> Option<Element<'_, Msg>> {
         match &self.actions_type {
             None => None,
             Some(action_type) => {
-                println!("{:?}", action_type);
+                let content = match action_type {
+                    ActionType::FileAction(file) => {
+                        column![
+                            text_ellipsed(&file.path)
+                                .ellipsis(text_ellipsed::Ellipsis::Start)
+                                .font(Font{
+                                    family: Family::Monospace,
+                                    weight: Weight::Semibold,
+                                    ..Default::default()
+                                })
+                                .size(12),
+                        ]
+                    },
+                    ActionType::DirectoryAction(file) => {
+                        column![
+                            text_ellipsed(&file.path)
+                                .ellipsis(text_ellipsed::Ellipsis::Start)
+                                .font(Font{
+                                    family: Family::Monospace,
+                                    weight: Weight::Semibold,
+                                    ..Default::default()
+                                })
+                                .size(12),
+                        ]
+                    }
+                };
+
+                let width = 200.0;
+                let height = 300.0;
+
                 let actions = opaque(
                     container(
-                        text("actions")
+                        content
                     )
                     .style(|theme: &Theme| container::Style {
                         background: Some(Background::Color(theme.extended_palette().background.weaker.color)),
@@ -330,15 +359,17 @@ impl App {
                     })
                     .align_left(Length::Fixed(self.mouse_x))
                     .align_top(Length::Fixed(self.mouse_y))
-                    .width(200)
-                    .height(300)
+                    .width(width)
+                    .height(height)
                     .padding(16.0)
                 );
 
+                let top = self.actions_y.min(size.height - height);
+                let left = self.actions_x.min(size.width - width);
                 let c = container(actions)
                     .padding(Padding {
-                        top: self.actions_y - 16.0,
-                        left: self.actions_x - 16.0,
+                        top,
+                        left,
                         ..Default::default()
                     })
                     .width(Length::Fill)
@@ -363,13 +394,15 @@ fn main() -> iced::Result {
 
 fn get_initial_state() -> (App, Task<Msg>) {
     let pwd = env::current_dir().unwrap();
+    let current_path = pwd.as_path().to_string_lossy().to_string();
     let files = client::Client::default()
-        .get_files_from(pwd.as_path().to_string_lossy().as_ref())
+        .get_files_from(&current_path)
         .unwrap();
 
     let state = App {
         client_files: files,
         current_server_path: "/".into(),
+        current_client_path: current_path,
         server_files: None,
         file_to_send: None,
         sending_file: false,
@@ -381,7 +414,7 @@ fn get_initial_state() -> (App, Task<Msg>) {
         actions_y: 0.0,
     };
 
-    let task = Task::done(Msg::ServerOpen(File { path: "/".into(), is_dir: true, is_client: false }));
+    let task = Task::done(Msg::ServerOpen(File::from_dir("/", false)));
 
     (state, task)
 }

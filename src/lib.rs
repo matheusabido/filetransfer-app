@@ -10,6 +10,16 @@ pub struct File {
     pub is_client: bool,
 }
 
+impl File {
+    pub fn from_dir(path: &str, is_client: bool) -> File {
+        File {
+            is_client: is_client,
+            path: path.to_string(),
+            is_dir: true,
+        }
+    }
+}
+
 pub trait Browseable {
     fn get_files_from(&self, path: &str) -> io::Result<Vec<File>>;
 }
