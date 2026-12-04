@@ -6,10 +6,12 @@ use filetransfer_app::{
     },
 };
 use iced::{
-    Background, Element, Font, Length, Padding, Size, Task, widget::{
+    Background, Border, Element, Font, Length, Padding, Size, Task, Theme, border::Radius, widget::{
         Column, Row, center, column, container, mouse_area, opaque, responsive, row, scrollable, space, stack, text,
     }, window,
 };
+
+use crate::Msg::OnMove;
 
 #[derive(Default)]
 struct App {
@@ -20,7 +22,14 @@ struct App {
     file_to_send: Option<File>,
     sending_file: bool,
     
-    error_message: Option<String>
+    error_message: Option<String>,
+
+    mouse_x: f32,
+    mouse_y: f32,
+
+    actions_x: f32,
+    actions_y: f32,
+    actions_file: Option<File>,
 }
 
 #[derive(Debug, Clone)]
@@ -32,13 +41,19 @@ enum Msg {
     FileSent(Result<(), String>),
     FilesReceived(Result<Vec<File>, String>),
     CloseError,
-    OpenActions(File),
+    OpenFileActions(File),
+    CloseFileActions,
+    OnMove(f32, f32),
     Print(String),
 }
 
 impl App {
     fn update(&mut self, msg: Msg) -> Task<Msg> {
         match msg {
+            OnMove(x, y) => {
+                self.mouse_x = x;
+                self.mouse_y = y;
+            }
             Msg::ClientOpen(file) => {
                 if file.is_dir {
                     let canonicalized = std::fs::canonicalize(file.path.clone())
@@ -56,6 +71,7 @@ impl App {
                 } else {
                     self.file_to_send = Some(file);
                 }
+                return Task::done(Msg::CloseFileActions);
             }
             Msg::ServerOpen(file) => {
                 if file.is_dir {
@@ -66,11 +82,13 @@ impl App {
                 } else {
                     println!("todo");
                 }
+                return Task::done(Msg::CloseFileActions);
             }
             Msg::CloseModal => {
                 if !self.sending_file {
                     self.file_to_send = None;
                 }
+                return Task::done(Msg::CloseFileActions);
             },
             Msg::SendFile(file) => {
                 self.sending_file = true;
@@ -104,16 +122,18 @@ impl App {
             }
             Msg::CloseError => {
                 self.error_message = None;
+                return Task::done(Msg::CloseFileActions);
             }
-            Msg::OpenActions(file) => {
-                if file.is_client {
-                    println!("actions for client");
-                } else {
-                    println!("actions for server");
-                }
+            Msg::OpenFileActions(file) => {
+                self.actions_x = self.mouse_x.clone();
+                self.actions_y = self.mouse_y.clone();
+                self.actions_file = Some(file);
             }
             Msg::Print(text) => {
                 println!("{}", text);
+            }
+            Msg::CloseFileActions => {
+                self.actions_file = None;
             }
         }
 
@@ -134,9 +154,17 @@ impl App {
 
             let confirmation_modal = self.get_file_confirmation_modal(viewport);
             match confirmation_modal {
-                Some(modal) => stack![base_layout, modal].into(),
-                _ => base_layout.into(),
+                Some(modal) => {
+                    return stack![base_layout, modal].into();
+                },
+                _ => {},
             }
+
+            let actions = self.get_actions_container();
+
+            mouse_area(stack![base_layout, actions])
+                .on_press(Msg::CloseFileActions)
+                .on_move(|pos| Msg::OnMove(pos.x, pos.y)).into()
         })
         .into()
     }
@@ -148,16 +176,30 @@ impl App {
         let server_section = self.get_server_section();
 
         row![
-            column![
-                peer_title("Seu computador"),
-                scrollable(column(self.client_files.iter().map(|file| {
-                    file_item(&file.path, file.is_dir, Msg::ClientOpen(file.clone()), Msg::OpenActions(file.clone()))
-                })))
-                .height(Length::Fill),
-            ]
-            .width(peer_width),
-            server_section.width(peer_width),
+            opaque(
+                mouse_area(
+                    column![
+                        peer_title("Seu computador"),
+                        scrollable(column(self.client_files.iter().map(|file| {
+                            file_item(&file.path, file.is_dir, Msg::ClientOpen(file.clone()), Msg::OpenFileActions(file.clone()))
+                        })))
+                        .height(Length::Fill)
+                    ]
+                    .width(peer_width),
+                )
+                .on_press(Msg::CloseFileActions)
+                .on_right_press(Msg::Print("weeee".to_string())),
+            ),
+            opaque(
+                mouse_area(
+                    server_section.width(peer_width),
+                )
+                .on_press(Msg::CloseFileActions)
+                .on_right_press(Msg::Print("weeee".to_string())),
+            ),
         ]
+        .width(Length::Fill)
+        .height(Length::Fill)
         .spacing(8)
         .padding(Padding::new(padding))
     }
@@ -168,7 +210,7 @@ impl App {
                 column![
                     peer_title("Servidor"),
                     scrollable(column(files.iter().map(|file| {
-                        file_item(&file.path, file.is_dir, Msg::ServerOpen(file.clone()), Msg::OpenActions(file.clone()))
+                        file_item(&file.path, file.is_dir, Msg::ServerOpen(file.clone()), Msg::OpenFileActions(file.clone()))
                     })))
                 ].into()
             }
@@ -263,6 +305,44 @@ impl App {
             _ => None
         }
     }
+
+    fn get_actions_container(&self) -> Option<Element<'_, Msg>> {
+        match &self.actions_file {
+            None => None,
+            Some(file) => {
+                let actions = opaque(
+                    container(
+                        text("actions")
+                    )
+                    .style(|theme: &Theme| container::Style {
+                        background: Some(Background::Color(theme.extended_palette().background.weaker.color)),
+                        border: Border {
+                            radius: Radius::new(8),
+                            ..Default::default()
+                        },
+                        ..Default::default()
+                    })
+                    .align_left(Length::Fixed(self.mouse_x))
+                    .align_top(Length::Fixed(self.mouse_y))
+                    .width(200)
+                    .height(300)
+                    .padding(16.0)
+                );
+
+                let c = container(actions)
+                    .padding(Padding {
+                        top: self.actions_y - 16.0,
+                        left: self.actions_x - 16.0,
+                        ..Default::default()
+                    })
+                    .width(Length::Fill)
+                    .height(Length::Fill)
+                    .into();
+                
+                return Some(c);
+            }
+        }
+    }
 }
 
 fn main() -> iced::Result {
@@ -288,6 +368,11 @@ fn get_initial_state() -> (App, Task<Msg>) {
         file_to_send: None,
         sending_file: false,
         error_message: None,
+        mouse_x: 0.0,
+        mouse_y: 0.0,
+        actions_file: None,
+        actions_x: 0.0,
+        actions_y: 0.0,
     };
 
     let task = Task::done(Msg::ServerOpen(File { path: "/".into(), is_dir: true, is_client: false }));
