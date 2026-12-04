@@ -1,8 +1,9 @@
 use std::{fs, path::Path};
 
-use tokio::io;
+use sha2::{Digest, Sha256};
+use tokio::{io::{self, AsyncWriteExt}, net::TcpStream};
 
-use crate::{Browseable, File, sort_files_by_name};
+use crate::{Browseable, File, protocol::{Message, read, send}, sort_files_by_name};
 
 pub struct Server {
     pub base_path: String,
@@ -30,6 +31,23 @@ impl Server {
                 eprintln!("Error checking if base path exists: {}", e);
             }
         }
+    }
+
+    pub async fn send_file_to_client(mut socket: &mut TcpStream, path: &str) -> io::Result<()> {
+        let bytes = tokio::fs::read(path.to_string()).await?;
+        let hash = hex::encode(Sha256::digest(&bytes));
+        let size = bytes.len() as u64;
+        
+        let message = Message::FileSend {
+            path: path.to_string(),
+            hash,
+            destination: None,
+            size,
+        };
+        send(&mut socket, &message).await?;
+        socket.write_all(&bytes).await?;
+        socket.flush().await?;
+        Ok(())
     }
 }
 

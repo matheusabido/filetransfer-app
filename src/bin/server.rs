@@ -28,11 +28,11 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     }
 }
 
-async fn handle(socket: &mut TcpStream) -> io::Result<()> {
+async fn handle(mut socket: &mut TcpStream) -> io::Result<()> {
     let message = read(socket).await?;
 
     match message {
-        Message::FileSend { hash, path, server_destination, size } => {
+        Message::FileSend { hash, path, destination, size } => {
             if size >= MAX_FILE_SIZE {
                 let answer = Message::Fail {
                     reason: "file too large".to_string()
@@ -64,7 +64,8 @@ async fn handle(socket: &mut TcpStream) -> io::Result<()> {
 
             let base_path = Server::default().base_path;
 
-            let intended_path = format!("{base_path}/{server_destination}");
+            let actual_destination = destination.map_or("".to_string(), |c| c);
+            let intended_path = format!("{base_path}/{actual_destination}");
             let path = match fs::canonicalize(&intended_path) {
                 Ok(canon) => canon.to_string_lossy().to_string(),
                 Err(e) => {
@@ -100,6 +101,21 @@ async fn handle(socket: &mut TcpStream) -> io::Result<()> {
             
             let answer = Message::Ack {};
             send(socket, &answer).await?;
+        }
+        Message::RequestFile { path } => {
+            let base_path = Server::default().base_path;
+            let actual_path = format!("{}/{}", base_path, path);
+            println!("{}", actual_path);
+            
+            let path = fs::canonicalize(&actual_path)
+                .map(|p| p.to_string_lossy().to_string())
+                .map_err(|_| io::Error::new(io::ErrorKind::InvalidFilename, "file does not exists or has no permission"))?;
+
+            if !path.starts_with(&base_path) {
+                return Err(io::Error::new(io::ErrorKind::InvalidFilename, "file does not exists or has no permission"));
+            }
+
+            Server::send_file_to_client(&mut socket, &path).await?;
         }
         Message::ListFiles { path } => {
             let server = Server::default();

@@ -12,10 +12,13 @@ pub enum Message {
     Files {
         items: Vec<File>,
     },
+    RequestFile {
+        path: String,
+    },
     FileSend {
         path: String,
         hash: String,
-        server_destination: String,
+        destination: Option<String>,
         size: u64,
     },
     Ack {},

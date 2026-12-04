@@ -1,9 +1,9 @@
 use std::{fs, path::Path};
 
 use sha2::{Digest, Sha256};
-use tokio::{io::{self, AsyncWriteExt}, net::TcpStream};
+use tokio::{io::{self, AsyncReadExt, AsyncWriteExt}, net::TcpStream};
 
-use crate::{Browseable, File, protocol::{Message, read, send}, sort_files_by_name};
+use crate::{Browseable, File, protocol::{MAX_FILE_SIZE, Message, read, send}, sort_files_by_name};
 
 #[derive(Default)]
 pub struct Client {}
@@ -44,7 +44,7 @@ impl Client {
         let message = Message::FileSend {
             path: file.path.clone(),
             hash,
-            server_destination: destination.unwrap_or_default(),
+            destination,
             size,
         };
         send(&mut socket, &message).await?;
@@ -69,6 +69,55 @@ impl Client {
         match read(&mut socket).await? {
             Message::Files { items } => {
                 return Ok(items);
+            }
+            Message::Fail { reason } => return Err(io::Error::new(io::ErrorKind::Unsupported, reason)),
+            _ => return Err(io::Error::new(io::ErrorKind::Unsupported, "unsupported response to fetch files request"))
+        }
+    }
+
+    pub async fn copy_file_from_server(path: &str, destination: &str) -> io::Result<()> {
+        let mut socket = TcpStream::connect("127.0.0.1:7777").await?;
+        
+        let message_send = Message::RequestFile { path: path.to_string() };
+        send(&mut socket, &message_send).await?;
+        socket.flush().await?;
+
+        match read(&mut socket).await? {
+            Message::FileSend { path, hash, destination: _, size } => {
+                if size >= MAX_FILE_SIZE {
+                    return Err(io::Error::new(io::ErrorKind::InvalidData, "file send header too large"));
+                }
+
+                let mut bytes = vec![0u8; size as usize];
+                socket.read_exact(&mut bytes).await?;
+                
+                let filename = path.rsplit('/').next().unwrap();
+                if filename == ".." {
+                    return Err(io::Error::new(io::ErrorKind::InvalidFilename, "invalid filename"));
+                }
+
+                let calculated_hash = hex::encode(Sha256::digest(&bytes));
+                if hash != calculated_hash {
+                    return Err(io::Error::new(io::ErrorKind::InvalidData, "invalid hash"));
+                }
+
+                let path = match fs::canonicalize(&destination) {
+                    Ok(canon) => canon.to_string_lossy().to_string(),
+                    Err(e) => {
+                        return Err(io::Error::new(io::ErrorKind::InvalidFilename, e.to_string()));
+                    }
+                };
+
+                let mut file = match tokio::fs::File::create_new(format!("{path}/{filename}")).await {
+                    Ok(file) => file,
+                    Err(e) => {
+                        return Err(io::Error::new(io::ErrorKind::InvalidFilename, e.to_string()));
+                    }
+                };
+
+                file.write_all(&bytes).await?;
+
+                Ok(())
             }
             Message::Fail { reason } => return Err(io::Error::new(io::ErrorKind::Unsupported, reason)),
             _ => return Err(io::Error::new(io::ErrorKind::Unsupported, "unsupported response to fetch files request"))
