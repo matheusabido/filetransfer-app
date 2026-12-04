@@ -40,8 +40,7 @@ enum ActionType {
 
 #[derive(Debug, Clone)]
 enum Msg {
-    ClientOpen(File),
-    ServerOpen(File),
+    HandleFile(File),
     CloseModal,
     SendFile(File),
     FileSent(Result<(), String>),
@@ -50,7 +49,6 @@ enum Msg {
     OpenActions(ActionType),
     CloseActions,
     OnMove(f32, f32),
-    Print(String),
 }
 
 impl App {
@@ -60,34 +58,34 @@ impl App {
                 self.mouse_x = x;
                 self.mouse_y = y;
             }
-            Msg::ClientOpen(file) => {
-                if file.is_dir {
-                    let canonicalized = std::fs::canonicalize(file.path.clone())
-                        .map(|p| p.as_path().to_string_lossy().into())
-                        .unwrap_or_else(|_| file.path.clone());
+            Msg::HandleFile(file) => {
+                if file.is_client {
+                    if file.is_dir {
+                        let canonicalized = std::fs::canonicalize(file.path.clone())
+                            .map(|p| p.as_path().to_string_lossy().into())
+                            .unwrap_or_else(|_| file.path.clone());
 
-                    match client::Client::default().get_files_from(&canonicalized) {
-                        Ok(files) => {
-                            self.client_files = files;
-                            self.current_client_path = canonicalized;
-                        }
-                        Err(_) => {
-                            self.error_message = Some(format!("Could not open {}", file.path));
-                        }
-                    };
+                        match client::Client::default().get_files_from(&canonicalized) {
+                            Ok(files) => {
+                                self.client_files = files;
+                                self.current_client_path = canonicalized;
+                            }
+                            Err(e) => {
+                                self.error_message = Some(format!("Could not open {}. {}", file.path, e.to_string()));
+                            }
+                        };
+                    } else {
+                        self.file_to_send = Some(file);
+                    }
                 } else {
-                    self.file_to_send = Some(file);
-                }
-                return Task::done(Msg::CloseActions);
-            }
-            Msg::ServerOpen(file) => {
-                if file.is_dir {
-                    self.current_server_path = file.path.clone();
-                    return Task::perform(async move {
-                        client::Client::fetch_files_from_server(&file.path).await.map_err(|e| e.to_string())
-                    }, Msg::FilesReceived);
-                } else {
-                    println!("todo");
+                    if file.is_dir {
+                        self.current_server_path = file.path.clone();
+                        return Task::perform(async move {
+                            client::Client::fetch_files_from_server(&file.path).await.map_err(|e| e.to_string())
+                        }, Msg::FilesReceived);
+                    } else {
+                        println!("todo");
+                    }
                 }
                 return Task::done(Msg::CloseActions);
             }
@@ -109,7 +107,7 @@ impl App {
                 self.file_to_send = None;
 
                 match result {
-                    Ok(()) => return Task::done(Msg::ServerOpen(File::from_dir(&self.current_server_path, false))),
+                    Ok(()) => return Task::done(Msg::HandleFile(File::from_dir(&self.current_server_path, false))),
                     Err(e) => self.error_message = Some(e.to_string()),
                 }
             }
@@ -132,9 +130,6 @@ impl App {
                 self.actions_x = self.mouse_x.clone();
                 self.actions_y = self.mouse_y.clone();
                 self.actions_type = Some(action_type.clone());
-            }
-            Msg::Print(text) => {
-                println!("{}", text);
             }
             Msg::CloseActions => {
                 self.actions_type = None;
@@ -185,7 +180,7 @@ impl App {
                     column![
                         peer_title("Seu computador"),
                         scrollable(column(self.client_files.iter().map(|file| {
-                            file_item(&file.path, file.is_dir, Msg::ClientOpen(file.clone()), Msg::OpenActions(ActionType::FileAction(file.clone())))
+                            file_item(&file.path, file.is_dir, Msg::HandleFile(file.clone()), Msg::OpenActions(ActionType::FileAction(file.clone())))
                         })))
                         .height(Length::Fill)
                     ]
@@ -214,7 +209,7 @@ impl App {
                 column![
                     peer_title("Servidor"),
                     scrollable(column(files.iter().map(|file| {
-                        file_item(&file.path, file.is_dir, Msg::ServerOpen(file.clone()), Msg::OpenActions(ActionType::FileAction(file.clone())))
+                        file_item(&file.path, file.is_dir, Msg::HandleFile(file.clone()), Msg::OpenActions(ActionType::FileAction(file.clone())))
                     })))
                     .height(Length::Fill)
                 ].into()
@@ -312,11 +307,14 @@ impl App {
     }
 
     fn get_actions_container(&self, size: Size) -> Option<Element<'_, Msg>> {
+        let mut height = 160.0;
         match &self.actions_type {
             None => None,
             Some(action_type) => {
                 let content = match action_type {
                     ActionType::FileAction(file) => {
+                        let main_action = if file.is_client { "Enviar" } else { "Copiar" };
+
                         column![
                             text_ellipsed(&file.path)
                                 .ellipsis(text_ellipsed::Ellipsis::Start)
@@ -326,9 +324,13 @@ impl App {
                                     ..Default::default()
                                 })
                                 .size(12),
-                        ]
+                            primary_button(main_action, false).width(Length::Fill).on_press(Msg::HandleFile(file.clone())),
+                            primary_button("Excluir", false).width(Length::Fill).on_press(Msg::CloseActions),
+                            secondary_button("Fechar", false).width(Length::Fill).on_press(Msg::CloseActions),
+                        ].spacing(8)
                     },
                     ActionType::DirectoryAction(file) => {
+                        height = 120.0;
                         column![
                             text_ellipsed(&file.path)
                                 .ellipsis(text_ellipsed::Ellipsis::Start)
@@ -338,12 +340,13 @@ impl App {
                                     ..Default::default()
                                 })
                                 .size(12),
-                        ]
+                            primary_button("Criar Pasta", false).width(Length::Fill).on_press(Msg::HandleFile(file.clone())),
+                            secondary_button("Fechar", false).width(Length::Fill).on_press(Msg::CloseActions),
+                        ].spacing(8)
                     }
                 };
 
                 let width = 200.0;
-                let height = 300.0;
 
                 let actions = opaque(
                     container(
@@ -414,7 +417,7 @@ fn get_initial_state() -> (App, Task<Msg>) {
         actions_y: 0.0,
     };
 
-    let task = Task::done(Msg::ServerOpen(File::from_dir("/", false)));
+    let task = Task::done(Msg::HandleFile(File::from_dir("/", false)));
 
     (state, task)
 }
