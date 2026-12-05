@@ -8,6 +8,7 @@ pub struct File {
     pub path: String,
     pub is_dir: bool,
     pub is_client: bool,
+    pub is_pseudo: bool,
 }
 
 impl File {
@@ -16,6 +17,16 @@ impl File {
             is_client: is_client,
             path: path.to_string(),
             is_dir: true,
+            is_pseudo: false,
+        }
+    }
+
+    pub fn pseudo_from_dir(path: &str, is_client: bool) -> File {
+        File {
+            is_client: is_client,
+            path: path.to_string(),
+            is_dir: true,
+            is_pseudo: true,
         }
     }
 }

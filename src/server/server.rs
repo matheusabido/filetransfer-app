@@ -83,6 +83,7 @@ impl Browseable for Server {
                     is_dir: f.file_type().is_ok_and(|f| f.is_dir()),
                     path: format!("/{}", relative),
                     is_client: false,
+                    is_pseudo: false,
                 }
             })
             .collect();
@@ -98,7 +99,7 @@ impl Browseable for Server {
 
             result.insert(
                 0,
-                File::from_dir(&format!("{relative}/.."), false),
+                File::pseudo_from_dir(&format!("{relative}/.."), false),
             );
         }
 

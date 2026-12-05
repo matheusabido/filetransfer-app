@@ -16,6 +16,7 @@ impl Browseable for Client {
                 is_dir: f.file_type().is_ok_and(|f| f.is_dir()),
                 path: f.path().to_string_lossy().into(),
                 is_client: true,
+                is_pseudo: false,
             })
             .collect();
 
@@ -25,7 +26,7 @@ impl Browseable for Client {
         if dir.parent().is_some() {
             result.insert(
                 0,
-                File::from_dir(&dir.join("..").to_string_lossy(), true),
+                File::pseudo_from_dir(&dir.join("..").to_string_lossy(), true),
             );
         }
 
@@ -75,7 +76,11 @@ impl Client {
     }
 
     pub async fn delete_file_from_client(file: &File) -> io::Result<()> {
-        tokio::fs::remove_file(file.path.to_string()).await
+        if !file.is_dir {
+            tokio::fs::remove_file(file.path.to_string()).await
+        } else {
+            tokio::fs::remove_dir(file.path.to_string()).await
+        }
     }
     
     pub async fn fetch_files_from_server(path: &str) -> io::Result<Vec<File>> {

@@ -18,7 +18,7 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
 
         tokio::spawn(async move {
             if let Err(e) = handle(&mut socket).await {
-                let generic_fail = Message::Fail { reason: "failed to complete operation".to_string() };
+                let generic_fail = Message::Fail { reason: format!("failed: {}", e) };
                 if let Err(e2) = send(&mut socket, &generic_fail).await {
                     eprintln!("Error sending feedback {addr}: {e2}");
                 };
@@ -30,7 +30,8 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
 
 async fn handle(mut socket: &mut TcpStream) -> io::Result<()> {
     let message = read(socket).await?;
-
+    let addr = socket.peer_addr().unwrap();
+    println!("{addr} -> {:?}", message);
     match message {
         Message::FileSend { hash, path, destination, size } => {
             if size >= MAX_FILE_SIZE {
@@ -121,14 +122,17 @@ async fn handle(mut socket: &mut TcpStream) -> io::Result<()> {
             let actual_path = format!("{}/{}", base_path, path);
             
             let path = fs::canonicalize(&actual_path)
-                .map(|p| p.to_string_lossy().to_string())
                 .map_err(|_| io::Error::new(io::ErrorKind::InvalidFilename, "file does not exists or has no permission"))?;
 
             if !path.starts_with(&base_path) {
                 return Err(io::Error::new(io::ErrorKind::InvalidFilename, "file does not exists or has no permission"));
             }
 
-            tokio::fs::remove_file(path).await?;
+            if !path.is_dir() {
+                tokio::fs::remove_file(path.clone()).await?;
+            } else {
+                tokio::fs::remove_dir(path.clone()).await?;
+            }
 
             let answer = Message::Ack {};
             send(socket, &answer).await?;

@@ -82,7 +82,11 @@ impl App {
                     }
                 } else {
                     if file.is_dir {
-                        self.current_server_path = file.path.clone();
+                        let server_path = match file.path.strip_suffix("/..") {
+                            Some(p) => p.rsplit_once('/').map_or("", |(parent, _)| parent).to_string(),
+                            None => file.path.clone(),
+                        };
+                        self.current_server_path = server_path;
                         return Task::perform(async move {
                             client::Client::fetch_files_from_server(&file.path).await.map_err(|e| e.to_string())
                         }, Msg::FilesReceived);
@@ -343,6 +347,10 @@ impl App {
             Some(action_type) => {
                 let content = match action_type {
                     ActionType::FileAction(file) => {
+                        if file.is_pseudo {
+                            return None
+                        }
+
                         let main_action = if file.is_client { "Enviar" } else { "Copiar" };
 
                         let primary_action_button = if !file.is_dir {
