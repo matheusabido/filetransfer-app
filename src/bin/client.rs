@@ -7,7 +7,7 @@ use filetransfer_app::{
 };
 use iced::{
     Background, Border, Element, Font, Length, Padding, Size, Task, Theme, border::Radius, font::{Family, Weight}, widget::{
-        Column, Row, center, column, container, mouse_area, opaque, responsive, row, scrollable, space, stack, text,
+        Column, Row, center, column, container, mouse_area, opaque, responsive, row, scrollable, space, stack, text, text_input,
     }, window,
 };
 
@@ -21,6 +21,9 @@ struct App {
 
     file_to_send: Option<File>,
     sending_file: bool,
+
+    folder_name: String,
+    creating_folder: bool,
     
     error_message: Option<String>,
 
@@ -52,6 +55,8 @@ enum Msg {
     CloseActions,
     OnMove(f32, f32),
     FileDelete(File),
+    OpenFolderCreation,
+    OnFolderInput(String),
 }
 
 impl App {
@@ -60,6 +65,13 @@ impl App {
             Msg::OnMove(x, y) => {
                 self.mouse_x = x;
                 self.mouse_y = y;
+            }
+            Msg::OnFolderInput(value) => {
+                self.folder_name = value;
+            }
+            Msg::OpenFolderCreation => {
+                self.creating_folder = true;
+                return Task::done(Msg::CloseActions);
             }
             Msg::HandleClickFile(file) => {
                 if file.is_client {
@@ -100,6 +112,10 @@ impl App {
                 if !self.sending_file {
                     self.file_to_send = None;
                 }
+
+                self.creating_folder = false;
+                self.folder_name = "".to_string();
+
                 return Task::done(Msg::CloseActions);
             },
             Msg::SendFile(file) => {
@@ -193,9 +209,11 @@ impl App {
                 _ => {},
             }
 
+            let folder_creation = self.get_folder_creation_modal(viewport);
+
             let actions = self.get_actions_container(viewport);
 
-            mouse_area(stack![base_layout, actions])
+            mouse_area(stack![base_layout, actions, folder_creation])
                 .on_press(Msg::CloseActions)
                 .on_move(|pos| Msg::OnMove(pos.x, pos.y)).into()
         })
@@ -340,6 +358,44 @@ impl App {
         }
     }
 
+    fn get_folder_creation_modal(&self, size: Size) -> Option<Element<'_, Msg>> {
+        if !self.creating_folder {
+            return None;
+        }
+
+        let confirmation_modal = opaque(
+            mouse_area(center(opaque(
+                container(
+                    column![
+                        text_ellipsed("Digite o nome da pasta a ser criada"),
+                        text_input("Nome da pasta", &self.folder_name).on_input(Msg::OnFolderInput),
+                        row![
+                            space::horizontal(),
+                            secondary_button("Cancelar", false).on_press(Msg::CloseModal),
+                            primary_button("Criar", self.sending_file)
+                                .on_press_with(|| {
+                                    return Msg::CloseModal;
+                                })
+                        ]
+                        .spacing(8)
+                    ]
+                    .spacing(8),
+                )
+                .padding(16)
+                .style(|theme| container::Style {
+                    background: Some(Background::Color(
+                        theme.extended_palette().background.weak.color,
+                    )),
+                    border: iced::Border::default().rounded(24),
+                    ..container::Style::default()
+                })
+                .width((size.width / 2.0).min(800.0)),
+            )))
+            .on_press(Msg::CloseModal),
+        );
+        Some(confirmation_modal)
+    }
+
     fn get_actions_container(&self, size: Size) -> Option<Element<'_, Msg>> {
         let mut height = 160.0;
         match &self.actions_type {
@@ -385,7 +441,7 @@ impl App {
                                     ..Default::default()
                                 })
                                 .size(12),
-                            primary_button("Criar Pasta", false).width(Length::Fill).on_press(Msg::HandleClickFile(file.clone())),
+                            primary_button("Criar Pasta", false).width(Length::Fill).on_press(Msg::OpenFolderCreation),
                             secondary_button("Fechar", false).width(Length::Fill).on_press(Msg::CloseActions),
                         ].spacing(8)
                     }
@@ -460,6 +516,8 @@ fn get_initial_state() -> (App, Task<Msg>) {
         actions_type: None,
         actions_x: 0.0,
         actions_y: 0.0,
+        creating_folder: false,
+        folder_name: "".to_string(),
     };
 
     let task = Task::done(Msg::HandleClickFile(File::from_dir("/", false)));

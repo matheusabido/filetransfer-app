@@ -30,7 +30,7 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
 
 async fn handle(mut socket: &mut TcpStream) -> io::Result<()> {
     let message = read(socket).await?;
-    let addr = socket.peer_addr().unwrap();
+    let addr = socket.peer_addr().map(|s| s.to_string()).unwrap_or("unknown".to_string());
     println!("{addr} -> {:?}", message);
     match message {
         Message::FileSend { hash, path, destination, size } => {
