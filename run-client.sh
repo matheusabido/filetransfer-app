@@ -1,3 +1,3 @@
 #!/bin/bash
 
-cargo run --bin client --features gui
+cargo run --bin client --features=gui
