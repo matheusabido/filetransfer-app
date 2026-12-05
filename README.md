@@ -1,0 +1,1 @@
+Tendo cargo instalado, só rodar ./run-server.sh e ./run-client.sh
