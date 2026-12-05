@@ -45,12 +45,13 @@ enum Msg {
     SendFile(File),
     FileSent(Result<(), String>),
     CopyFile(String),
-    FileCopied(Result<(), String>),
+    RefreshResultClient(Result<(), String>),
     FilesReceived(Result<Vec<File>, String>),
     CloseError,
     OpenActions(ActionType),
     CloseActions,
     OnMove(f32, f32),
+    FileDelete(File),
 }
 
 impl App {
@@ -140,9 +141,9 @@ impl App {
                 let client_path = self.current_client_path.clone();
                 return Task::perform(async move {
                     client::Client::copy_file_from_server(&file_path, &client_path).await.map_err(|e| e.to_string())
-                }, Msg::FileCopied);
+                }, Msg::RefreshResultClient);
             }
-            Msg::FileCopied(result) => {
+            Msg::RefreshResultClient(result) => {
                 match result {
                     Err(e) => {
                         self.error_message = Some(e);
@@ -151,6 +152,17 @@ impl App {
                         return Task::done(Msg::HandleClickFile(File::from_dir(&self.current_client_path, true)));
                     }
                 };
+            }
+            Msg::FileDelete(file) => {
+                if file.is_client {
+                    return Task::perform(async move {
+                        client::Client::delete_file_from_client(&file).await.map_err(|e| e.to_string())
+                    }, Msg::RefreshResultClient);
+                } else {
+                    return Task::perform(async move {
+                        client::Client::delete_file_from_server(&file).await.map_err(|e| e.to_string())
+                    }, Msg::FileSent)
+                }
             }
         }
 
@@ -350,7 +362,7 @@ impl App {
                                 })
                                 .size(12),
                             primary_action_button,
-                            primary_button("Excluir", false).width(Length::Fill).on_press(Msg::CloseActions),
+                            primary_button("Excluir", false).width(Length::Fill).on_press(Msg::FileDelete(file.clone())),
                             secondary_button("Fechar", false).width(Length::Fill).on_press(Msg::CloseActions),
                         ].spacing(8)
                     },

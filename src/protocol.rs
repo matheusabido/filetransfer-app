@@ -21,6 +21,13 @@ pub enum Message {
         destination: Option<String>,
         size: u64,
     },
+    FileDelete {
+        path: String,
+    },
+    FolderCreate {
+        path: String,
+        filename: String,
+    },
     Ack {},
     Fail {
         reason: String,

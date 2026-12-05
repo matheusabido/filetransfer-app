@@ -105,7 +105,6 @@ async fn handle(mut socket: &mut TcpStream) -> io::Result<()> {
         Message::RequestFile { path } => {
             let base_path = Server::default().base_path;
             let actual_path = format!("{}/{}", base_path, path);
-            println!("{}", actual_path);
             
             let path = fs::canonicalize(&actual_path)
                 .map(|p| p.to_string_lossy().to_string())
@@ -116,6 +115,44 @@ async fn handle(mut socket: &mut TcpStream) -> io::Result<()> {
             }
 
             Server::send_file_to_client(&mut socket, &path).await?;
+        }
+        Message::FileDelete { path } => {
+            let base_path = Server::default().base_path;
+            let actual_path = format!("{}/{}", base_path, path);
+            
+            let path = fs::canonicalize(&actual_path)
+                .map(|p| p.to_string_lossy().to_string())
+                .map_err(|_| io::Error::new(io::ErrorKind::InvalidFilename, "file does not exists or has no permission"))?;
+
+            if !path.starts_with(&base_path) {
+                return Err(io::Error::new(io::ErrorKind::InvalidFilename, "file does not exists or has no permission"));
+            }
+
+            tokio::fs::remove_file(path).await?;
+
+            let answer = Message::Ack {};
+            send(socket, &answer).await?;
+        }
+        Message::FolderCreate { path, filename } => {
+            let base_path = Server::default().base_path;
+            let actual_path = format!("{}/{}", base_path, path);
+            
+            let path = fs::canonicalize(&actual_path)
+                .map_err(|_| io::Error::new(io::ErrorKind::InvalidFilename, "file does not exists or has no permission"))?;
+
+            if !path.starts_with(&base_path) {
+                return Err(io::Error::new(io::ErrorKind::InvalidFilename, "file does not exists or has no permission"));
+            }
+
+            if !path.is_dir() {
+                let answer = Message::Fail { reason: "path is not a dir".to_string() };
+                send(socket, &answer).await?;
+                return Ok(());
+            }
+
+            tokio::fs::create_dir(path.join(filename)).await?;
+            let answer = Message::Ack {};
+            send(socket, &answer).await?;
         }
         Message::ListFiles { path } => {
             let server = Server::default();

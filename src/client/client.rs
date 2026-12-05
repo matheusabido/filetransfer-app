@@ -58,6 +58,25 @@ impl Client {
             _ => return Err(io::Error::new(io::ErrorKind::InvalidData, "invalid ack message received")),
         }
     }
+
+    pub async fn delete_file_from_server(file: &File) -> io::Result<()> {
+        let mut socket = TcpStream::connect("127.0.0.1:7777").await?;
+
+        let message = Message::FileDelete { path: file.path.clone() };
+        send(&mut socket, &message).await?;
+        socket.flush().await?;
+
+        let message = read(&mut socket).await?;
+        match message {
+            Message::Ack { } => return Ok(()),
+            Message::Fail { reason } => return Err(io::Error::new(io::ErrorKind::Other, reason)),
+            _ => return Err(io::Error::new(io::ErrorKind::InvalidData, "invalid ack message received")),
+        }
+    }
+
+    pub async fn delete_file_from_client(file: &File) -> io::Result<()> {
+        tokio::fs::remove_file(file.path.to_string()).await
+    }
     
     pub async fn fetch_files_from_server(path: &str) -> io::Result<Vec<File>> {
         let mut socket = TcpStream::connect("127.0.0.1:7777").await?;

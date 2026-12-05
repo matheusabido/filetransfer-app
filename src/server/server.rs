@@ -3,7 +3,7 @@ use std::{fs, path::Path};
 use sha2::{Digest, Sha256};
 use tokio::{io::{self, AsyncWriteExt}, net::TcpStream};
 
-use crate::{Browseable, File, protocol::{Message, read, send}, sort_files_by_name};
+use crate::{Browseable, File, protocol::{Message, send}, sort_files_by_name};
 
 pub struct Server {
     pub base_path: String,
