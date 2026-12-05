@@ -24,6 +24,7 @@ struct App {
 
     folder_name: String,
     creating_folder: bool,
+    creating_folder_client: bool,
     
     error_message: Option<String>,
 
@@ -55,8 +56,9 @@ enum Msg {
     CloseActions,
     OnMove(f32, f32),
     FileDelete(File),
-    OpenFolderCreation,
+    OpenFolderCreation(bool),
     OnFolderInput(String),
+    FolderCreate(String, bool),
 }
 
 impl App {
@@ -69,8 +71,10 @@ impl App {
             Msg::OnFolderInput(value) => {
                 self.folder_name = value;
             }
-            Msg::OpenFolderCreation => {
+            Msg::OpenFolderCreation(is_client) => {
                 self.creating_folder = true;
+                self.creating_folder_client = is_client;
+                self.folder_name = "".to_string();
                 return Task::done(Msg::CloseActions);
             }
             Msg::HandleClickFile(file) => {
@@ -125,6 +129,21 @@ impl App {
                     client::Client::send_file_to_server(&file, Some(destination)).await.map_err(|e| e.to_string())
                 }, Msg::FileSent);
             },
+            Msg::FolderCreate(folder_name, is_client) => {
+                self.folder_name = "".to_string();
+                self.creating_folder = false;
+                if is_client {
+                    let client_path = self.current_client_path.clone();
+                    return Task::perform(async move {
+                        client::Client::create_folder_on_client(folder_name, client_path).map_err(|e| e.to_string())
+                    }, Msg::RefreshResultClient);
+                } else {
+                    let destination = self.current_server_path.clone();
+                    return Task::perform(async move {
+                        client::Client::create_folder_on_server(folder_name, destination).await.map_err(|e| e.to_string())
+                    }, Msg::FileSent);
+                }
+            }
             Msg::FileSent(result) => {
                 self.sending_file = false;
                 self.file_to_send = None;
@@ -363,7 +382,7 @@ impl App {
             return None;
         }
 
-        let confirmation_modal = opaque(
+        let folder_modal = opaque(
             mouse_area(center(opaque(
                 container(
                     column![
@@ -373,8 +392,10 @@ impl App {
                             space::horizontal(),
                             secondary_button("Cancelar", false).on_press(Msg::CloseModal),
                             primary_button("Criar", self.sending_file)
-                                .on_press_with(|| {
-                                    return Msg::CloseModal;
+                                .on_press_maybe(if self.folder_name.is_empty() {
+                                    None
+                                } else {
+                                    Some(Msg::FolderCreate(self.folder_name.clone(), self.creating_folder_client))
                                 })
                         ]
                         .spacing(8)
@@ -393,7 +414,7 @@ impl App {
             )))
             .on_press(Msg::CloseModal),
         );
-        Some(confirmation_modal)
+        Some(folder_modal)
     }
 
     fn get_actions_container(&self, size: Size) -> Option<Element<'_, Msg>> {
@@ -441,7 +462,7 @@ impl App {
                                     ..Default::default()
                                 })
                                 .size(12),
-                            primary_button("Criar Pasta", false).width(Length::Fill).on_press(Msg::OpenFolderCreation),
+                            primary_button("Criar Pasta", false).width(Length::Fill).on_press(Msg::OpenFolderCreation(file.is_client)),
                             secondary_button("Fechar", false).width(Length::Fill).on_press(Msg::CloseActions),
                         ].spacing(8)
                     }
@@ -518,6 +539,7 @@ fn get_initial_state() -> (App, Task<Msg>) {
         actions_y: 0.0,
         creating_folder: false,
         folder_name: "".to_string(),
+        creating_folder_client: false,
     };
 
     let task = Task::done(Msg::HandleClickFile(File::from_dir("/", false)));
